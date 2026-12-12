@@ -1,0 +1,196 @@
+require 'pty'
+require 'timeout'
+require 'tmpdir'
+require 'fileutils'
+
+class OutputTerminal
+  KEY_BYTES = {
+    ctrl_g: "\x07",
+    ctrl_l: "\x0c",
+    ctrl_w: "\x17",
+    ctrl_up: "\e[1;5A",
+    ctrl_down: "\e[1;5B",
+    page_up: "\e[5~",
+    page_down: "\e[6~",
+    up: "\e[A",
+    down: "\e[B",
+    home: "\e[H",
+    ending: "\e[F",
+    enter: "\r",
+    alt_z: "\ez",
+    alt_y: "\ey",
+    quit: "q"
+  }
+
+  attr_reader :yank_path
+
+  def initialize
+    @height = 40
+    @width = 120
+    @cells = Array.new(@height) { Array.new(@width, ' ') }
+    @row = 0
+    @column = 0
+    @pending = +''
+    @temporary_directory = Dir.mktmpdir('crystal-tui-output')
+    @yank_path = File.join(@temporary_directory, 'yanked-output.txt')
+    fixture_directory = File.expand_path('../../test/fixtures', __dir__)
+    @pty, @pid = PTY.spawn(
+      { 'OUTPUT_YANK_FILE' => @yank_path, 'TERM' => 'xterm-256color' },
+      './bin/crystal.tui.test.output',
+      '--fixture',
+      fixture_directory
+    )
+    @pty.winsize = [@height, @width]
+    @pty.sync = true
+    wait_for('No inputs yet.', timeout: 4)
+  end
+
+  def send_key(key)
+    @pty.write(KEY_BYTES.fetch(key))
+    @pty.flush
+    read_available(0.08)
+  end
+
+  def wait_for(*needles, timeout: 4)
+    Timeout.timeout(timeout) do
+      loop do
+        read_available(0.08)
+        current = screen
+        return true if needles.all? { |needle| current.include?(needle) }
+      end
+    end
+  rescue Timeout::Error
+    raise "Timed out waiting for #{needles.inspect}.\nTerminal screen:\n#{screen}"
+  end
+
+  def screen
+    @cells.map(&:join).join("\n")
+  end
+
+  def close
+    begin
+      @pty.write('q')
+      Timeout.timeout(3) { Process.wait(@pid) }
+    rescue Errno::EIO, Errno::EBADF, IOError, Timeout::Error
+      begin
+        Process.kill('TERM', @pid)
+        Process.wait(@pid)
+      rescue Errno::ESRCH, Errno::ECHILD
+      end
+    ensure
+      @pty.close unless @pty.closed?
+      FileUtils.remove_entry(@temporary_directory) if File.directory?(@temporary_directory)
+    end
+  end
+
+  private
+
+  def read_available(timeout)
+    ready = IO.select([@pty], nil, nil, timeout)
+    return unless ready
+
+    data = @pty.read_nonblock(16_384, exception: false)
+    feed(data) unless data.nil? || data == :wait_readable
+  rescue Errno::EIO, EOFError
+  end
+
+  # TUI writes cursor-addressed rows. Keep a tiny terminal screen model so
+  # assertions inspect the current frame, not stale text from earlier redraws.
+  def feed(data)
+    @pending << data
+    loop do
+      break if @pending.empty?
+
+      if @pending.start_with?("\e[")
+        match = @pending.match(/\A\e\[([0-9;?]*)([A-Za-z~])/)
+        break unless match
+
+        parameters, final = match[1], match[2]
+        case final
+        when 'H', 'f'
+          row, column = parameters.split(';').map(&:to_i)
+          @row = [[row - 1, 0].max, @height - 1].min
+          @column = [[(column || 1) - 1, 0].max, @width - 1].min
+        when 'K'
+          @cells[@row][@column...@width] = Array.new(@width - @column, ' ')
+        end
+        @pending = @pending[match[0].length..] || +''
+      elsif @pending.start_with?("\e")
+        @pending = @pending[1..] || +''
+      else
+        character = @pending.slice!(0)
+        case character
+        when "\r"
+          @column = 0
+        when "\n"
+          @row = [@row + 1, @height - 1].min
+          @column = 0
+        else
+          if @row.between?(0, @height - 1) && @column.between?(0, @width - 1)
+            @cells[@row][@column] = character
+            @column += 1
+          end
+        end
+      end
+    end
+  end
+end
+
+RSpec.describe 'crystal.tui output application' do
+  before do
+    @terminal = OutputTerminal.new
+  end
+
+  after do
+    @terminal.close
+  end
+
+  it 'renders fixture-driven output and dispatches output-view key bindings' do
+    @terminal.wait_for('INPUT #1 [STREAMING; WRAP]', 'OUTPUT_STREAM_BEGIN')
+    @terminal.wait_for('INPUT #1 [STRIPPED; WRAP]', 'exit status: 0')
+
+    @terminal.send_key(:ctrl_g)
+    @terminal.wait_for('INPUT #1 [RAW; WRAP]', 'START_MARK_1', 'END_MARK_1')
+
+    @terminal.send_key(:ctrl_g)
+    @terminal.wait_for('INPUT #1 [STRIPPED; WRAP]', 'OUTPUT_STREAM_BEGIN', 'OUTPUT_STREAM_END')
+    raise 'Raw transcript markers leaked into stripped view.' if @terminal.screen.include?('START_MARK_1')
+
+    @terminal.wait_for('INPUT #2 [STRIPPED; WRAP]', 'exit status: 7')
+    @terminal.wait_for('INPUT #3 [STRIPPED; WRAP]', 'OUTPUT_SCROLL_LINE_40')
+
+    @terminal.send_key(:page_up)
+    @terminal.wait_for('OUTPUT_SCROLL_LINE_01')
+    @terminal.send_key(:page_down)
+    @terminal.wait_for('OUTPUT_SCROLL_LINE_40')
+
+    @terminal.send_key(:ctrl_w)
+    @terminal.wait_for('INPUT #3 [STRIPPED; NO-WRAP]')
+    @terminal.send_key(:ending)
+    @terminal.wait_for('_OUTPUT_WIDE_END')
+    @terminal.send_key(:home)
+    @terminal.wait_for('OUTPUT_WIDE_BEGIN_')
+    raise 'Home did not return to the beginning of the wide line.' if @terminal.screen.include?('_OUTPUT_WIDE_END')
+
+    @terminal.send_key(:ctrl_w)
+    @terminal.wait_for('INPUT #3 [STRIPPED; WRAP]')
+
+    @terminal.send_key(:ctrl_l)
+    @terminal.wait_for('AVAILABLE OUTPUTS (3)', 'printf', 'long output')
+    @terminal.send_key(:up)
+    @terminal.send_key(:enter)
+    @terminal.wait_for('INPUT #2 [STRIPPED; WRAP]', 'OUTPUT_NONZERO_STATUS')
+
+    @terminal.send_key(:ctrl_up)
+    @terminal.wait_for('INPUT #1 [STRIPPED; WRAP]')
+    @terminal.send_key(:ctrl_down)
+    @terminal.wait_for('INPUT #2 [STRIPPED; WRAP]')
+
+    @terminal.send_key(:alt_z)
+    @terminal.wait_for('ZOOMED')
+    @terminal.send_key(:alt_y)
+    @terminal.wait_for('YANKED')
+    Timeout.timeout(2) { sleep 0.02 until File.file?(@terminal.yank_path) }
+    expect(File.read(@terminal.yank_path)).to include('OUTPUT_NONZERO_STATUS')
+  end
+end

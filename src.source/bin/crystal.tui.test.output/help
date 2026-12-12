@@ -1,1 +1,1 @@
-Run end-to-end scenarios against the real tmux.repl.output pane.
+Run the crystal.tui implementation of a tmux.repl.output-style view.

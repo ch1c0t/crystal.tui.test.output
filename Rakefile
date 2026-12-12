@@ -6,12 +6,18 @@ task :build do
   sh 'shards build'
 end
 
-task :spec do
+task :crystal_spec do
+  sh 'crystal spec'
+end
+
+task :ruby_spec do
   sh 'bundle exec rspec'
 end
 
+task :spec => [:crystal_spec, :ruby_spec]
+
 task :acceptance do
-  sh 'bin/crystal.tui.test.output'
+  sh 'bin/crystal.tui.test.output --fixture test/fixtures'
 end
 
 task :default => [:bgem, :build]

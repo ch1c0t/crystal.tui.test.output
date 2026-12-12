@@ -1,75 +1,85 @@
 # crystal.tui.test.output
 
-End-to-end acceptance scenarios for the real \`tmux.repl.output\` pane. The
-suite starts \`tmux.repl\`, sends commands through its Input pane, and verifies
-what the separately running Output process renders and how it responds to keys.
+A small terminal application that tests whether
+[crystal.tui](https://github.com/ch1c0t/crystal.tui) can implement a view with
+the interaction model of `tmux.repl.output`.
 
-## Requirements
-
-- Crystal 1.22 or newer.
-- Ruby and Bundler.
-- Tmux.
-- A running LavinMQ instance reachable through \`LAVINMQ_AMQP_UNIXSOCKET\`.
-- A built checkout of [tmux-repl](https://github.com/ch1c0t/tmux-repl).
-
-The test executable uses \`TmuxREPL::Testing::Suite\` from the tmux-repl shard
-to manage isolated REPL sessions. Every scenario cleans up its session and
-restores the original Tmux client.
+This project **does not depend on tmux-repl** and does not launch
+`tmux.repl.input` or `tmux.repl.worker`. Instead, JSONL fixtures provide the
+same input and worker event shapes that an output view consumes. This lets the
+test exercise the TUI application, widget composition, event updates, and
+keyboard bindings independently from Tmux, AMQP, and the producer processes.
 
 ## Build
 
-Build \`tmux-repl\` first:
+Requirements: Crystal 1.22, Ruby, and Bundler.
 
-\`\`\`sh
-git clone https://github.com/ch1c0t/tmux-repl.git
-cd tmux-repl
+```sh
 bundle install
 shards install
 bundle exec rake
-\`\`\`
+```
 
-Then build this project:
+## Run the tests
 
-\`\`\`sh
-bundle install
-shards install
-bundle exec rake
-\`\`\`
+```sh
+crystal spec
+bundle exec rspec
+```
 
-## Run the scenarios
+The RSpec acceptance test starts the actual application in a pseudo-terminal.
+It sends terminal key sequences and checks the rendered screen, so the test
+covers `TUI::Application`, its key reader, and terminal rendering rather than
+calling view methods directly.
 
-Run the suite from an attached Tmux pane with LavinMQ available:
+## Run the application
 
-\`\`\`sh
-export LAVINMQ_AMQP_UNIXSOCKET=/path/to/lavinmq/amqp.sock
-export TMUX_REPL_BIN="$PWD/tmux-repl/bin/tmux.repl"
-./bin/crystal.tui.test.output
-\`\`\`
+From an interactive terminal:
 
-Alternatively, use the Rake task:
+```sh
+./bin/crystal.tui.test.output --fixture test/fixtures
+```
 
-\`\`\`sh
-TMUX_REPL_BIN="$PWD/tmux-repl/bin/tmux.repl" bundle exec rake acceptance
-\`\`\`
+Press `q` to quit. The app demonstrates:
 
-The test runner temporarily sets Tmux's **global environment** to point the
-Output process at local fake \`xclip\` and \`notify-send\` helpers. It restores
-the previous values afterward and removes its temporary clipboard directory.
-The fake \`xclip\` records the data passed to both CLIPBOARD and PRIMARY, so the
-Alt+Y scenario verifies the actual selected output without requiring an X11
-desktop or changing the user's clipboard.
+- Streaming output followed by the STRIPPED view and a displayed exit status.
+- Ctrl+G raw/stripped switching.
+- Up/Down and PageUp/PageDown scrolling.
+- Ctrl+W wrapping and no-wrap horizontal navigation with Home/End.
+- Ctrl+L to show the available-output list; Up/Down and Enter select an output.
+- Ctrl+Up/Ctrl+Down to switch between outputs.
+- Alt+Z and Alt+Y application callbacks.
 
-## Scenarios
+## Fixture protocol
 
-- Streaming output and the transition from STREAMING to STRIPPED.
-- Ctrl+G switching between stripped output and the raw PTY transcript.
-- Successful and non-zero command exit statuses.
-- Up/Down and PageUp/PageDown vertical scrolling.
-- Ctrl+W wrapped/unwrapped display and Home/End horizontal navigation.
-- Ctrl+L opening and closing the available-outputs list.
-- Alt+Z zooming Output from either pane and restoring the requesting pane.
-- Alt+Y copying the complete selected output to both X11 selections.
+The fixture directory has two producer-side files:
 
-Run with a visible, slower progression by setting
-\`TMUX_REPL_TEST_DELAY=0.8\`. The suite writes machine-readable reports under
-\`~/.local/state/tmux.repl/smoke-tests\` (or the configured XDG state directory).
+- `input-events.jsonl` contains input events that stand in for
+  `tmux.repl.input`.
+- `worker-events.jsonl` contains output chunks and completion events that
+  stand in for `tmux.repl.worker`.
+
+Each JSONL record wraps an ordinary output event in a fixture-only
+`at_ms` timestamp:
+
+```json
+{"at_ms": 100, "event": {"type": "output", "sequence": 1, "chunk": "hello\n"}}
+```
+
+The wrapper controls replay timing; the nested event is the payload consumed
+by the view. Keeping the two files separate documents which side of the
+producer/consumer boundary each event belongs to. The replay merges them by
+timestamp and applies them to the same event handler used by the application.
+
+## What comes from crystal.tui
+
+The output view is composed from the library's `Column`, `Text`,
+`Divider`, `Viewport`, `List`, and `StatusBar` widgets and is hosted by
+`TUI::Application`. A `TUI::Keymap` connects terminal keys to application
+callbacks. The view owns output-specific state (raw/stripped mode, selected
+sequence, and available-output list); the TUI library owns layout, rendering,
+key decoding, and terminal lifecycle.
+
+Host integrations such as actually resizing a Tmux pane or writing to the
+desktop clipboard are injected as callbacks. The demo records those actions
+locally instead of requiring a Tmux server or an X11 desktop.

@@ -1,4 +1,4 @@
-name: End-to-end
+name: CI
 
 on:
   push:
@@ -6,21 +6,12 @@ on:
   pull_request:
 
 jobs:
-  output-acceptance:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      LAVINMQ_AMQP_UNIXSOCKET: /tmp/lavinmq/amqp.sock
+    timeout-minutes: 10
     steps:
-      - name: Check out the test project
+      - name: Check out repository
         uses: actions/checkout@v4
-
-      - name: Check out tmux-repl
-        uses: actions/checkout@v4
-        with:
-          repository: ch1c0t/tmux-repl
-          ref: main
-          path: tmux-repl
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
@@ -32,126 +23,14 @@ jobs:
         with:
           crystal: "1.22"
 
-      - name: Install Tmux
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y tmux
-
-      - name: Start LavinMQ
-        run: |
-          rm -rf /tmp/lavinmq
-          mkdir -p /tmp/lavinmq
-          chmod 777 /tmp/lavinmq
-          cat > "$RUNNER_TEMP/lavinmq.ini" <<'EOF'
-          [amqp]
-          unix_path = /tmp/lavinmq/amqp.sock
-          EOF
-
-          docker rm --force lavinmq >/dev/null 2>&1 || true
-          docker run --detach --name lavinmq \
-            --mount type=bind,source=/tmp/lavinmq,target=/tmp/lavinmq \
-            --mount "type=bind,source=$RUNNER_TEMP/lavinmq.ini,target=/etc/lavinmq/lavinmq.ini,readonly" \
-            cloudamqp/lavinmq:2.10.2
-
-          for attempt in $(seq 1 60); do
-            if [ -S "$LAVINMQ_AMQP_UNIXSOCKET" ]; then
-              sudo chmod 777 "$LAVINMQ_AMQP_UNIXSOCKET"
-              break
-            fi
-            if [ "$(docker inspect --format '{{.State.Running}}' lavinmq 2>/dev/null || true)" != "true" ]; then
-              docker logs lavinmq
-              exit 1
-            fi
-            sleep 1
-          done
-
-          if [ ! -S "$LAVINMQ_AMQP_UNIXSOCKET" ]; then
-            docker logs lavinmq
-            echo "LavinMQ AMQP Unix socket did not become ready." >&2
-            exit 1
-          fi
-
-      - name: Build tmux.repl executables
-        working-directory: tmux-repl
+      - name: Install dependencies and build
         run: |
           bundle install
           shards install
           bundle exec rake
 
-      - name: Build test executable and run Ruby specs
-        run: |
-          bundle install
-          shards install
-          bundle exec rake
-          bundle exec rspec
+      - name: Run Crystal specs
+        run: crystal spec
 
-      - name: Run output-pane end-to-end scenarios
-        env:
-          TERM: xterm-256color
-          TMUX_REPL_TEST_DELAY: "0"
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          result_file="$GITHUB_WORKSPACE/.artifacts/output-acceptance.exit"
-          terminal_log="$GITHUB_WORKSPACE/.artifacts/output-acceptance.terminal"
-          export XDG_STATE_HOME="$GITHUB_WORKSPACE/.artifacts/xdg-state"
-          mkdir -p "$XDG_STATE_HOME" "$GITHUB_WORKSPACE/.artifacts"
-          rm -f "$result_file" "$terminal_log"
-
-          tmux new-session -d -s crystal-tui-output-ci -x 140 -y 45
-          script -q -e -c "tmux attach-session -t crystal-tui-output-ci" "$terminal_log" &
-          client_pid=$!
-          trap 'tmux kill-server >/dev/null 2>&1 || true; wait "$client_pid" 2>/dev/null || true' EXIT
-
-          attached=0
-          for attempt in $(seq 1 50); do
-            if tmux list-clients -F '#{client_session}' | grep -Fxq crystal-tui-output-ci; then
-              attached=1
-              break
-            fi
-            sleep 0.2
-          done
-          if [ "$attached" -ne 1 ]; then
-            cat "$terminal_log" || true
-            echo "Could not attach the Tmux client for output acceptance tests." >&2
-            exit 1
-          fi
-
-          command="cd '$GITHUB_WORKSPACE' && export TMUX_REPL_BIN='$GITHUB_WORKSPACE/tmux-repl/bin/tmux.repl' TMUX_REPL_TEST_DELAY=0; ./bin/crystal.tui.test.output; test_status=\$?; printf '%s\n' \"\$test_status\" > '$result_file'"
-          tmux send-keys -t crystal-tui-output-ci:0.0 "$command" Enter
-
-          completed=0
-          for attempt in $(seq 1 300); do
-            if [ -f "$result_file" ]; then
-              completed=1
-              break
-            fi
-            sleep 1
-          done
-
-          if [ "$completed" -ne 1 ]; then
-            tmux capture-pane -p -t crystal-tui-output-ci:0.0 || true
-            cat "$terminal_log" || true
-            echo "The output acceptance suite did not finish within five minutes." >&2
-            exit 1
-          fi
-
-          read -r test_exit_code < "$result_file"
-          if [[ ! "$test_exit_code" =~ ^[0-9]+$ ]]; then
-            echo "Invalid output acceptance exit code: $test_exit_code" >&2
-            exit 1
-          fi
-          if [ "$test_exit_code" -ne 0 ]; then
-            echo "Output acceptance scenarios failed with exit code $test_exit_code." >&2
-            exit 1
-          fi
-
-      - name: Upload acceptance diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: output-acceptance-diagnostics
-          path: |
-            .artifacts/output-acceptance.terminal
-            .artifacts/xdg-state/tmux.repl/smoke-tests
+      - name: Run pseudo-terminal acceptance scenarios
+        run: bundle exec rspec

@@ -1,14 +1,14 @@
 require 'open3'
 
-def cli string = ''
+def cli(string = '')
   binary = "./bin/crystal.tui.test.output"
   command = "#{binary} #{string}"
 
-  stdout, stderr, status = Open3.capture3 command
+  stdout, stderr, status = Open3.capture3(command)
   exit_code = status.exitstatus
 
   unless exit_code == 0
-    fail "'#{command}' exited with the exit code #{exit_code}"
+    fail "'#{command}' exited with the exit code #{exit_code}\n#{stderr}"
   end
 
   [stdout, stderr]

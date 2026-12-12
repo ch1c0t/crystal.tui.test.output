@@ -1,7 +1,11 @@
 HELP_MESSAGE = <<-S
-Run end-to-end scenarios against the real tmux.repl.output pane.
+Run the crystal.tui implementation of a tmux.repl.output-style view.
+
+Usage:
+  crystal.tui.test.output [--fixture DIRECTORY]
+  crystal.tui.test.output --help
 S
 
-def print_help
+def print_help : Nil
   puts HELP_MESSAGE
 end
