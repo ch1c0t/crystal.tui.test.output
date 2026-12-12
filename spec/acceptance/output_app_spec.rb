@@ -46,8 +46,17 @@ class OutputTerminal
   end
 
   def send_key(key)
-    @pty_write.write(KEY_BYTES.fetch(key))
-    @pty.flush
+    bytes = KEY_BYTES.fetch(key)
+    if [:alt_z, :alt_y].include?(key)
+      # Model a terminal that sends Alt as ESC followed by the key byte.
+      @pty_write.write("\e")
+      @pty_write.flush
+      sleep 0.02
+      @pty_write.write(bytes.byteslice(1..))
+    else
+      @pty_write.write(bytes)
+    end
+    @pty_write.flush
     read_available(0.08)
   end
 
