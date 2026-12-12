@@ -69,19 +69,41 @@ class OutputTerminal
 
   def close
     begin
-      @pty.write('q')
-      Timeout.timeout(3) { Process.wait(@pid) }
-    rescue Errno::EIO, Errno::EBADF, IOError, Timeout::Error
       begin
-        Process.kill('TERM', @pid)
-        Process.wait(@pid)
-      rescue Errno::ESRCH, Errno::ECHILD
+        @pty.write('q')
+      rescue Errno::EIO, Errno::EBADF, IOError
+      end
+
+      exited = wait_for_child(3)
+      unless exited
+        begin
+          Process.kill('TERM', @pid)
+        rescue Errno::ESRCH
+        end
+        exited = wait_for_child(1)
+      end
+
+      unless exited
+        begin
+          Process.kill('KILL', @pid)
+        rescue Errno::ESRCH
+        end
+        Process.wait(@pid) rescue nil
       end
     ensure
       @pty.close unless @pty.closed?
       @slave.close unless @slave.closed?
       FileUtils.remove_entry(@temporary_directory) if File.directory?(@temporary_directory)
     end
+  end
+
+  def wait_for_child(timeout)
+    Timeout.timeout(timeout) { Process.wait(@pid) }
+    true
+  rescue Errno::ECHILD
+    true
+  rescue Timeout::Error
+    false
   end
 
   private
