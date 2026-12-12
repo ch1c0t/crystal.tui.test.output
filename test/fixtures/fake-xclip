@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+selection=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -selection)
+      selection="$2"
+      shift 2
+      ;;
+    -i)
+      shift
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+
+case "$selection" in
+  clipboard|primary) ;;
+  *) echo "Unexpected selection: $selection" >&2; exit 2 ;;
+esac
+
+directory="$TMUX_REPL_TEST_CLIPBOARD_DIR"
+mkdir -p "$directory"
+cat > "$directory/$selection"

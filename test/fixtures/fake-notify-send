@@ -1,0 +1,3 @@
+#!/bin/sh
+# Notifications are intentionally suppressed in acceptance tests.
+exit 0

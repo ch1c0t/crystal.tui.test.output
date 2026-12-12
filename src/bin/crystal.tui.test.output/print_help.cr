@@ -1,5 +1,5 @@
 HELP_MESSAGE = <<-S
-crystal.tui.test.output is a CLI made with Crystal.
+Run end-to-end scenarios against the real tmux.repl.output pane.
 S
 
 def print_help

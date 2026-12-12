@@ -1,9 +1,13 @@
 ---
 name: crystal.tui.test.output
-version: 0.0.0
+version: 0.1.0
 authors:
 - Anatoly Chernov <chertoly@gmail.com>
 targets:
   crystal.tui.test.output:
     main: src/bin/crystal.tui.test.output.cr
-crystal: ">= 1.20.3"
+dependencies:
+  tmux_repl:
+    github: ch1c0t/tmux-repl
+    branch: main
+crystal: ">= 1.21.0"
