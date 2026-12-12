@@ -95,11 +95,9 @@ jobs:
 
           result_file="$GITHUB_WORKSPACE/.artifacts/output-acceptance.exit"
           terminal_log="$GITHUB_WORKSPACE/.artifacts/output-acceptance.terminal"
-          clipboard_dir="$GITHUB_WORKSPACE/.artifacts/output-acceptance-clipboard"
           export XDG_STATE_HOME="$GITHUB_WORKSPACE/.artifacts/xdg-state"
-          mkdir -p "$XDG_STATE_HOME" "$clipboard_dir" "$GITHUB_WORKSPACE/.artifacts"
+          mkdir -p "$XDG_STATE_HOME" "$GITHUB_WORKSPACE/.artifacts"
           rm -f "$result_file" "$terminal_log"
-          export TMUX_REPL_TEST_CLIPBOARD_DIR="$clipboard_dir"
 
           tmux new-session -d -s crystal-tui-output-ci -x 140 -y 45
           script -q -e -c "tmux attach-session -t crystal-tui-output-ci" "$terminal_log" &
