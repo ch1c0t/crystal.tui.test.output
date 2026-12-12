@@ -1,7 +1,11 @@
 HELP_MESSAGE = <<-S
-crystal.tui.test.output is a CLI made with Crystal.
+Run the crystal.tui implementation of a tmux.repl.output-style view.
+
+Usage:
+  crystal.tui.test.output [--fixture DIRECTORY]
+  crystal.tui.test.output --help
 S
 
-def print_help
+def print_help : Nil
   puts HELP_MESSAGE
 end
