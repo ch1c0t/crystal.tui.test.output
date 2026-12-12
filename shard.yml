@@ -9,5 +9,5 @@ targets:
 dependencies:
   tui:
     github: ch1c0t/crystal.tui
-    branch: main
+    branch: fix/application-idle-yield
 crystal: ">= 1.22.0"
