@@ -1,4 +1,3 @@
-class FixtureReplay
   alias FixtureEvent = NamedTuple(at_ms: Int32, event: JSON::Any)
 
   def initialize(@directory : String)
@@ -31,4 +30,3 @@ class FixtureReplay
     end
     result.sort_by { |entry| entry[:at_ms] }
   end
-end
