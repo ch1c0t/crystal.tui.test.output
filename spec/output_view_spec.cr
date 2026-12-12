@@ -26,14 +26,19 @@ describe Output::Application do
     app.apply_event(JSON.parse(%({"type":"input","sequence":1,"command":"first"})))
     app.apply_event(JSON.parse(%({"type":"output","sequence":1,"chunk":"OUTPUT_WIDE_BEGIN_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX_OUTPUT_WIDE_END"})))
     app.apply_event(JSON.parse(%({"type":"complete","sequence":1,"status":0,"clean_output":"OUTPUT_WIDE_BEGIN_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX_OUTPUT_WIDE_END"})))
-    app.apply_event(JSON.parse(%({"type":"input","sequence":2,"command":"second"})))
-    app.apply_event(JSON.parse(%({"type":"complete","sequence":2,"status":7,"clean_output":"second output"})))
 
     app.handle("Ctrl+W").should be_true
     app.handle("End").should be_true
     frame = TUI::ANSI.strip(app.render_frame(10, 30))
     frame.should contain("_OUTPUT_WIDE_END")
 
+    app.handle("Home").should be_true
+    frame = TUI::ANSI.strip(app.render_frame(10, 30))
+    frame.should contain("OUTPUT_WIDE_BEGIN_")
+    frame.should_not contain("_OUTPUT_WIDE_END")
+
+    app.apply_event(JSON.parse(%({"type":"input","sequence":2,"command":"second"})))
+    app.apply_event(JSON.parse(%({"type":"complete","sequence":2,"status":7,"clean_output":"second output"})))
     app.handle("Ctrl+L").should be_true
     list_frame = TUI::ANSI.strip(app.render_frame(10, 50))
     list_frame.should contain("AVAILABLE OUTPUTS (2)")
