@@ -36,11 +36,10 @@ class OutputTerminal
     fixture_directory = File.expand_path('../../test/fixtures', __dir__)
     @pty, @pid = PTY.spawn(
       { 'OUTPUT_YANK_FILE' => @yank_path, 'TERM' => 'xterm-256color' },
-      './bin/crystal.tui.test.output',
-      '--fixture',
-      fixture_directory
+      'sh',
+      '-c',
+      "stty rows #{@height} cols #{@width}; exec ./bin/crystal.tui.test.output --fixture '#{fixture_directory}'"
     )
-    @pty.winsize = [@height, @width]
     @pty.sync = true
     wait_for('No inputs yet.', timeout: 4)
   end
@@ -142,7 +141,7 @@ RSpec.describe 'crystal.tui output application' do
   end
 
   after do
-    @terminal.close
+    @terminal.close if @terminal
   end
 
   it 'renders fixture-driven output and dispatches output-view key bindings' do
