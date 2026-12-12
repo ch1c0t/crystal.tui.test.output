@@ -46,9 +46,10 @@
       end
     end
 
-    # Fixture events can arrive independently of terminal input. Mark the
-    # application dirty and let TUI::Application's event loop render the frame.
+    # Worker events arrive independently of terminal input. The TUI key reader
+    # can be waiting for input, so redraw the frame after invalidating it.
     @tui.invalidate
+    @tui.render if @tui.running
   end
 
   def handle(key_name : String) : Bool
