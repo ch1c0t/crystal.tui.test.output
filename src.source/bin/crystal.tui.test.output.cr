@@ -1,0 +1,1 @@
+puts "crystal.tui.test.output is made with Crystal."
