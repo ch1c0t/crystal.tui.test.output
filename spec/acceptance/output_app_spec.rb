@@ -35,19 +35,18 @@ class OutputTerminal
     @yank_path = File.join(@temporary_directory, 'yanked-output.txt')
     @trace_path = File.join(@temporary_directory, 'fixture-trace.log')
     fixture_directory = File.expand_path('../../test/fixtures', __dir__)
-    @pty, @slave, @pid = PTY.spawn(
+    @pty, @pty_write, @pid = PTY.spawn(
       { 'OUTPUT_YANK_FILE' => @yank_path, 'OUTPUT_FIXTURE_TRACE_FILE' => @trace_path, 'TERM' => 'xterm-256color' },
       'sh',
       '-c',
       "stty rows #{@height} cols #{@width}; exec ./bin/crystal.tui.test.output --fixture '#{fixture_directory}'"
     )
-    @slave.close
     @pty.sync = true
     wait_for('INPUT #1 [STREAMING; WRAP]', timeout: 4)
   end
 
   def send_key(key)
-    @pty.write(KEY_BYTES.fetch(key))
+    @pty_write.write(KEY_BYTES.fetch(key))
     @pty.flush
     read_available(0.08)
   end
@@ -72,7 +71,7 @@ class OutputTerminal
   def close
     begin
       begin
-        @pty.write('q')
+        @pty_write.write('q')
       rescue Errno::EIO, Errno::EBADF, IOError
       end
 
@@ -94,7 +93,7 @@ class OutputTerminal
       end
     ensure
       @pty.close unless @pty.closed?
-      @slave.close unless @slave.closed?
+      @pty_write.close unless @pty_write.closed?
       FileUtils.remove_entry(@temporary_directory) if File.directory?(@temporary_directory)
     end
   end
