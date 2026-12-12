@@ -41,7 +41,7 @@ class OutputTerminal
       "stty rows #{@height} cols #{@width}; exec ./bin/crystal.tui.test.output --fixture '#{fixture_directory}'"
     )
     @pty.sync = true
-    wait_for('No inputs yet.', timeout: 4)
+    wait_for('INPUT #1 [STREAMING; WRAP]', timeout: 4)
   end
 
   def send_key(key)
