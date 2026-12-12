@@ -1,4 +1,4 @@
-require "output"
+require "../output"
 
 VERSION = "0.2.0"
 HELP_MESSAGE = <<-S
