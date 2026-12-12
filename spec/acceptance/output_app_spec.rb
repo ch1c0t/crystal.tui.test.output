@@ -33,9 +33,10 @@ class OutputTerminal
     @pending = +''
     @temporary_directory = Dir.mktmpdir('crystal-tui-output')
     @yank_path = File.join(@temporary_directory, 'yanked-output.txt')
+    @trace_path = File.join(@temporary_directory, 'fixture-trace.log')
     fixture_directory = File.expand_path('../../test/fixtures', __dir__)
     @pty, @slave, @pid = PTY.spawn(
-      { 'OUTPUT_YANK_FILE' => @yank_path, 'TERM' => 'xterm-256color' },
+      { 'OUTPUT_YANK_FILE' => @yank_path, 'OUTPUT_FIXTURE_TRACE_FILE' => @trace_path, 'TERM' => 'xterm-256color' },
       'sh',
       '-c',
       "stty rows #{@height} cols #{@width}; exec ./bin/crystal.tui.test.output --fixture '#{fixture_directory}'"
@@ -60,7 +61,8 @@ class OutputTerminal
       end
     end
   rescue Timeout::Error
-    raise "Timed out waiting for #{needles.inspect}.\nTerminal screen:\n#{screen}"
+    trace = File.file?(@trace_path) ? File.read(@trace_path) : "(no fixture trace)"
+    raise "Timed out waiting for #{needles.inspect}.\nFixture trace:\n#{trace}\nTerminal screen:\n#{screen}"
   end
 
   def screen
