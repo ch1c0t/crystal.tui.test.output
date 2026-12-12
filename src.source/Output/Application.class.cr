@@ -36,6 +36,15 @@
 
   def apply_event(event : JSON::Any) : Nil
     @view.apply(event)
+    if path = ENV["OUTPUT_FIXTURE_TRACE_FILE"]?
+      data = event.as_h
+      File.open(path, "a") do |file|
+        file.puts(
+          "view event #{data["type"].as_s} seq=#{data["sequence"].as_i} " +
+          "lines=#{@view.viewport.line_count} output=#{@view.current_output.inspect}"
+        )
+      end
+    end
     @tui.invalidate
   end
 
