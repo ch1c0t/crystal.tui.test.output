@@ -28,6 +28,7 @@ describe Output::Application do
     app.apply_event(JSON.parse(%({"type":"complete","sequence":1,"status":0,"clean_output":"OUTPUT_WIDE_BEGIN_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX_OUTPUT_WIDE_END"})))
 
     app.handle("Ctrl+W").should be_true
+    app.render_frame(10, 30) # Let the viewport measure its no-wrap width before End.
     app.handle("End").should be_true
     frame = TUI::ANSI.strip(app.render_frame(10, 30))
     frame.should contain("_OUTPUT_WIDE_END")
