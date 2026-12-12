@@ -46,6 +46,7 @@
       end
     end
     @tui.invalidate
+    @tui.render if @tui.running
   end
 
   def handle(key_name : String) : Bool
