@@ -91,7 +91,7 @@ describe Output::Application do
       error = expect_raises(ArgumentError) do
         Output::FixtureReplay.new(directory).play { |_| }
       end
-      error.message.should contain("input-events.jsonl")
+      error.message.to_s.should contain("input-events.jsonl")
     ensure
       FileUtils.rm_rf(directory)
     end
