@@ -1,6 +1,10 @@
 require "./output_scenario"
 
 class OutputViewportScenario < OutputScenario
+  step "start tmux.repl and wait for the output pane" do
+    start_output_app
+  end
+
   step "scroll through a long output transcript vertically" do
     result = submit(%(for i in $(seq 1 80); do printf 'OUTPUT_SCROLL_LINE_%02d\n' "$i"; done))
     result.expect_output("OUTPUT_SCROLL_LINE_80").expect_status(0)

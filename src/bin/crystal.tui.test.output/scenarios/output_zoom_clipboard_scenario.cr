@@ -1,6 +1,10 @@
 require "./output_scenario"
 
 class OutputZoomClipboardScenario < OutputScenario
+  step "start tmux.repl and wait for the output pane" do
+    start_output_app
+  end
+
   step "copy the complete selected output to both X11 selections" do
     result = submit(%(printf 'OUTPUT_CLIPBOARD_MARKER\n'))
     result.expect_output("OUTPUT_CLIPBOARD_MARKER").expect_status(0)

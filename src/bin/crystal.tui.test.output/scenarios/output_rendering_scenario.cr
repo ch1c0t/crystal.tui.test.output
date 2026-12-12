@@ -1,6 +1,10 @@
 require "./output_scenario"
 
 class OutputRenderingScenario < OutputScenario
+  step "start tmux.repl and wait for the output pane" do
+    start_output_app
+  end
+
   step "show streamed output before the command completes" do
     result = submit(%(printf 'OUTPUT_STREAM_'; printf 'BEGIN\n'; sleep 1; printf 'OUTPUT_STREAM_'; printf 'END\n'))
 

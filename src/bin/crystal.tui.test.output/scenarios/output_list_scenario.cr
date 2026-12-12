@@ -1,6 +1,10 @@
 require "./output_scenario"
 
 class OutputListScenario < OutputScenario
+  step "start tmux.repl and wait for the output pane" do
+    start_output_app
+  end
+
   step "submit two commands for the available-outputs list" do
     submit(%(printf 'OUTPUT_LIST_FIRST\n')).expect_output("OUTPUT_LIST_FIRST").expect_status(0)
     submit(%(printf 'OUTPUT_LIST_SECOND\n')).expect_output("OUTPUT_LIST_SECOND").expect_status(0)
