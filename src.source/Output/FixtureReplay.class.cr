@@ -5,12 +5,26 @@
 
   def play(&block : JSON::Any ->) : Nil
     started_at = Time.instant
-    events.each do |entry|
+    replay_events = events
+    trace("loaded #{replay_events.size} events")
+    replay_events.each_with_index do |entry, index|
       target = started_at + entry[:at_ms].milliseconds
       remaining = target - Time.instant
+      trace("event #{index} at #{entry[:at_ms]}ms; remaining=#{remaining.total_milliseconds}")
       sleep remaining if remaining > Time::Span.zero
+      trace("apply event #{index}: #{entry[:event]["type"].as_s}")
       yield entry[:event]
+      trace("applied event #{index}")
     end
+    trace("replay finished")
+  end
+
+  private def trace(message : String) : Nil
+    if path = ENV["OUTPUT_FIXTURE_TRACE_FILE"]?
+      File.open(path, "a") { |file| file.puts(message) }
+    end
+  rescue
+    nil
   end
 
   private def events : Array(FixtureEvent)
