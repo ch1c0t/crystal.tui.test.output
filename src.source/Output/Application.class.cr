@@ -1,4 +1,3 @@
-class Application
   getter view : View
 
   @tui : TUI::Application
@@ -89,4 +88,3 @@ class Application
     @tui.on(:select) { @view.select_from_list }
     @tui.on(:quit) { @tui.stop }
   end
-end
