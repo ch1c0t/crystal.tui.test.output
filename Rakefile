@@ -1,5 +1,11 @@
 task :bgem do
   sh 'bundle exec bgem'
+
+  # The TUI shard stores authoritative sources under src.source/. Generate
+  # its Crystal entry point in the installed dependency before compiling.
+  Dir.chdir("lib/tui") do
+    sh "bundle exec bgem"
+  end
 end
 
 task :build do
@@ -14,7 +20,7 @@ task :ruby_spec do
   sh 'bundle exec rspec'
 end
 
-task :spec => [:crystal_spec, :ruby_spec]
+task :spec => [:bgem, :build, :crystal_spec, :ruby_spec]
 
 task :acceptance do
   sh 'bin/crystal.tui.test.output --fixture test/fixtures'
