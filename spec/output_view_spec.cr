@@ -80,11 +80,11 @@ describe Output::Application do
     FileUtils.mkdir_p(directory)
     File.write(
       File.join(directory, "input-events.jsonl"),
-      %({"at_ms":0,"event":{"type":"output","sequence":1,"chunk":"wrong source"}} + "\n"
+      %({"at_ms":0,"event":{"type":"output","sequence":1,"chunk":"wrong source"}}) + "\n"
     )
     File.write(
       File.join(directory, "worker-events.jsonl"),
-      %({"at_ms":0,"event":{"type":"complete","sequence":1,"status":0}} + "\n"
+      %({"at_ms":0,"event":{"type":"complete","sequence":1,"status":0}}) + "\n"
     )
 
     begin
