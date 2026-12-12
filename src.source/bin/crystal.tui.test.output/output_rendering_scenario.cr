@@ -1,5 +1,3 @@
-require "./output_scenario"
-
 class OutputRenderingScenario < OutputScenario
   step "start tmux.repl and wait for the output pane" do
     start_output_app
