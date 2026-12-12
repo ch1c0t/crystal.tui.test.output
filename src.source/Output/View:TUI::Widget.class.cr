@@ -70,7 +70,7 @@
       end
     when "complete"
       @statuses[sequence] = data["status"].as_i.to_i32
-      if clean_output = data.as_h["clean_output"]?
+      if clean_output = data["clean_output"]?
         @clean_outputs[sequence] = clean_output.as_s
       end
       sync_viewport if @selected_sequence == sequence
