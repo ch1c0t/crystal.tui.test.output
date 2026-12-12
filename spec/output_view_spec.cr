@@ -1,6 +1,6 @@
 require "spec"
 require "json"
-require "output"
+require "../src/output"
 
 describe Output::Application do
   it "renders input and worker events with the TUI widgets" do
