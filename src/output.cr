@@ -250,7 +250,8 @@ module Output
 
         failure = nil
         2.times do
-          failure ||= completed.receive
+          stream_failure = completed.receive
+          failure ||= stream_failure
         end
         raise failure if failure
 
