@@ -62,19 +62,47 @@
     canvas.to_s
   end
 
+  # Convenience entry point used by the standalone fixture application.
   def run(fixture_directory : String) : Nil
-    replay = FixtureReplay.new(fixture_directory)
+    streams = EventStreams.new
     spawn do
       begin
-        replay.play { |event| apply_event(event) }
+        FixtureReplay.new(fixture_directory).play(streams)
       rescue ex
         STDERR.puts "Output fixture replay failed: #{ex.message}"
-        if path = ENV["OUTPUT_FIXTURE_TRACE_FILE"]?
-          File.open(path, "a") { |file| file.puts("replay error: #{ex.class}: #{ex.message}") }
-        end
+        trace_error("replay", ex)
+      ensure
+        streams.close
       end
     end
+    run(streams)
+  end
+
+  # Run against producer queues. Fixture replay and LavinMQ consumers publish
+  # through this same interface; the view only sees the merged event stream.
+  def run(streams) : Nil
+    spawn do
+      begin
+        streams.each { |event| apply_event(event) }
+      rescue ex
+        STDERR.puts "Output event stream failed: #{ex.message}"
+        trace_error("event stream", ex)
+      end
+    end
+
     @tui.run
+  ensure
+    streams.close
+  end
+
+  private def trace_error(source : String, ex : Exception) : Nil
+    if path = ENV["OUTPUT_FIXTURE_TRACE_FILE"]?
+      File.open(path, "a") do |file|
+        file.puts("#{source} error: #{ex.class}: #{ex.message}")
+      end
+    end
+  rescue
+    nil
   end
 
   private def bind_actions : Nil
@@ -104,4 +132,3 @@
     @tui.on(:select) { @view.select_from_list }
     @tui.on(:quit) { @tui.stop }
   end
-
