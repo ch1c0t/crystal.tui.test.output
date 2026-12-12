@@ -3,20 +3,46 @@
   def initialize(@directory : String)
   end
 
-  def play(&block : JSON::Any ->) : Nil
+  # Publish each fixture file to its own stream. Both producers share one
+  # monotonic start time, but run independently like separate broker streams.
+  def play(streams) : Nil
+    input_events = events("input-events.jsonl", ["input", "select"])
+    worker_events = events("worker-events.jsonl", ["output", "complete"])
     started_at = Time.instant
-    replay_events = events
-    trace("loaded #{replay_events.size} events")
-    replay_events.each_with_index do |entry, index|
-      target = started_at + entry[:at_ms].milliseconds
-      remaining = target - Time.instant
-      trace("event #{index} at #{entry[:at_ms]}ms; remaining=#{remaining.total_milliseconds}")
-      sleep remaining if remaining > Time::Span.zero
-      trace("apply event #{index}: #{entry[:event]["type"].as_s}")
-      yield entry[:event]
-      trace("applied event #{index}")
+    trace("loaded input=#{input_events.size} worker=#{worker_events.size} events")
+
+    completed = Channel(Exception?).new(2)
+    replay_stream("input", input_events, started_at, streams.input, completed)
+    replay_stream("worker", worker_events, started_at, streams.worker, completed)
+
+    failure = nil
+    2.times do
+      failure ||= completed.receive
     end
+    raise failure if failure
+
     trace("replay finished")
+  end
+
+  private def replay_stream(source, entries, started_at, stream, completed) : Nil
+    spawn do
+      failure = nil
+      begin
+        entries.each_with_index do |entry, index|
+          target = started_at + entry[:at_ms].milliseconds
+          remaining = target - Time.instant
+          trace("#{source} event #{index} at #{entry[:at_ms]}ms; remaining=#{remaining.total_milliseconds}")
+          sleep remaining if remaining > Time::Span.zero
+          break unless stream.push(entry[:event])
+          trace("#{source} applied event #{index}: #{entry[:event]["type"].as_s}")
+        end
+      rescue ex
+        failure = ex
+      ensure
+        stream.close
+        completed.send(failure)
+      end
+    end
   end
 
   private def trace(message : String) : Nil
@@ -27,39 +53,30 @@
     nil
   end
 
-  private def events : Array(FixtureEvent)
+  private def events(filename : String, allowed_types : Array(String)) : Array(FixtureEvent)
     result = [] of FixtureEvent
-    {"input-events.jsonl", "worker-events.jsonl"}.each do |filename|
-      path = File.join(@directory, filename)
-      raise "Missing fixture file: #{path}" unless File.file?(path)
+    path = File.join(@directory, filename)
+    raise "Missing fixture file: #{path}" unless File.file?(path)
 
-      allowed_types = case filename
-                      when "input-events.jsonl"  then ["input", "select"]
-                      when "worker-events.jsonl" then ["output", "complete"]
-                      else
-                        raise "Unknown fixture source: #{filename}"
-                      end
-
-      File.each_line(path) do |line|
-        next if line.strip.empty?
-        envelope = JSON.parse(line)
-        event = envelope["event"]
-        event_type = event["type"].as_s
-        unless allowed_types.includes?(event_type)
-          raise ArgumentError.new(
-            "#{filename} contains #{event_type.inspect}; expected #{allowed_types.join(" or ")} events."
-          )
-        end
-
-        at_ms = envelope["at_ms"].as_i.to_i32
-        raise ArgumentError.new("#{filename} has a negative at_ms value.") if at_ms < 0
-
-        result << {
-          at_ms: at_ms,
-          event: event,
-        }
+    File.each_line(path) do |line|
+      next if line.strip.empty?
+      envelope = JSON.parse(line)
+      event = envelope["event"]
+      event_type = event["type"].as_s
+      unless allowed_types.includes?(event_type)
+        raise ArgumentError.new(
+          "#{filename} contains #{event_type.inspect}; expected #{allowed_types.join(" or ")} events."
+        )
       end
+
+      at_ms = envelope["at_ms"].as_i.to_i32
+      raise ArgumentError.new("#{filename} has a negative at_ms value.") if at_ms < 0
+
+      result << {
+        at_ms: at_ms,
+        event: event,
+      }
     end
+
     result.sort_by { |entry| entry[:at_ms] }
   end
-

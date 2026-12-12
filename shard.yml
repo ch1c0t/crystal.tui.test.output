@@ -7,6 +7,8 @@ targets:
   crystal.tui.test.output:
     main: src/bin/crystal.tui.test.output.cr
 dependencies:
+  queue:
+    github: ch1c0t/crystal.queue
   tui:
     github: ch1c0t/crystal.tui
     branch: fix/application-idle-yield

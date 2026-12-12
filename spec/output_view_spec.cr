@@ -87,13 +87,43 @@ describe Output::Application do
       %({"at_ms":0,"event":{"type":"complete","sequence":1,"status":0}}) + "\n"
     )
 
+    streams = Output::EventStreams.new
     begin
       error = expect_raises(ArgumentError) do
-        Output::FixtureReplay.new(directory).play { |_| }
+        Output::FixtureReplay.new(directory).play(streams)
       end
       error.message.to_s.should contain("input-events.jsonl")
     ensure
+      streams.close
       FileUtils.rm_rf(directory)
     end
+  end
+end
+
+describe Output::EventStreams do
+  it "merges the two producer queues and preserves order within each source" do
+    streams = Output::EventStreams.new
+
+    streams.input.push_json(%({"source":"input","sequence":1})).should be_true
+    streams.worker.push_json(%({"source":"worker","sequence":1})).should be_true
+    streams.input.push_json(%({"source":"input","sequence":2})).should be_true
+    streams.worker.push_json(%({"source":"worker","sequence":2})).should be_true
+
+    streams.input.close
+    streams.worker.close
+    streams.input.push_json(%({"source":"input","sequence":3})).should be_false
+
+    received = [] of JSON::Any
+    streams.each { |event| received << event }
+
+    input_sequences = received
+      .select { |event| event["source"].as_s == "input" }
+      .map { |event| event["sequence"].as_i }
+    worker_sequences = received
+      .select { |event| event["source"].as_s == "worker" }
+      .map { |event| event["sequence"].as_i }
+
+    input_sequences.should eq([1_i64, 2_i64])
+    worker_sequences.should eq([1_i64, 2_i64])
   end
 end

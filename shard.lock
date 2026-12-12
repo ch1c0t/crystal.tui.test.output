@@ -1,6 +1,8 @@
 version: 2.0
 shards:
+  queue:
+    git: https://github.com/ch1c0t/crystal.queue.git
+    version: 0.0.0+git.commit.3ebc38be7ee2c49258365d1d95a454a1c0ffe040
   tui:
     git: https://github.com/ch1c0t/crystal.tui.git
     version: 0.1.0+git.commit.e3e66c469ce10b768589771686bb060e852deefa
-
