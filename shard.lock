@@ -1,0 +1,6 @@
+version: 2.0
+shards:
+  tui:
+    git: https://github.com/ch1c0t/crystal.tui.git
+    version: 0.1.0+git.commit.e3e66c469ce10b768589771686bb060e852deefa
+

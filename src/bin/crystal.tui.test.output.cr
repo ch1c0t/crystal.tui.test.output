@@ -1,17 +1,22 @@
-require "../output"
+require "./crystal.tui.test.output/*"
 
 VERSION = "0.2.0"
-HELP_MESSAGE = <<-S
-Run the crystal.tui implementation of a tmux.repl.output-style view.
 
-Usage:
-  crystal.tui.test.output [--fixture DIRECTORY]
-  crystal.tui.test.output --help
-S
-
-def print_help : Nil
-  puts HELP_MESSAGE
+case ARGV.size
+when 1
+  case ARGV[0]
+  when "-v", "version", "--version"
+    puts VERSION
+    exit
+  when "-h", "help", "--help"
+    print_help
+    exit
+  end
 end
+
+require "tui"
+
+require "../output"
 
 if ARGV.size == 1 && (ARGV[0] == "-h" || ARGV[0] == "--help" || ARGV[0] == "help")
   print_help
