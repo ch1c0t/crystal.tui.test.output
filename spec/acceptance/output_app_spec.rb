@@ -22,7 +22,7 @@ class OutputTerminal
     quit: "q"
   }
 
-  attr_reader :yank_path
+  attr_reader :yank_path, :zoom_path
 
   def initialize
     @height = 40
@@ -33,10 +33,16 @@ class OutputTerminal
     @pending = +''
     @temporary_directory = Dir.mktmpdir('crystal-tui-output')
     @yank_path = File.join(@temporary_directory, 'yanked-output.txt')
+    @zoom_path = File.join(@temporary_directory, 'zoom-actions.txt')
     @trace_path = File.join(@temporary_directory, 'fixture-trace.log')
     fixture_directory = File.expand_path('../../test/fixtures', __dir__)
     @pty, @pty_write, @pid = PTY.spawn(
-      { 'OUTPUT_YANK_FILE' => @yank_path, 'OUTPUT_FIXTURE_TRACE_FILE' => @trace_path, 'TERM' => 'xterm-256color' },
+      {
+        'OUTPUT_YANK_FILE' => @yank_path,
+        'OUTPUT_ZOOM_FILE' => @zoom_path,
+        'OUTPUT_FIXTURE_TRACE_FILE' => @trace_path,
+        'TERM' => 'xterm-256color'
+      },
       'sh',
       '-c',
       "stty rows #{@height} cols #{@width}; exec ./bin/crystal.tui.test.output --fixture '#{fixture_directory}'"
@@ -82,6 +88,18 @@ class OutputTerminal
     end
   rescue Timeout::Error
     raise "Timed out waiting for #{needle.inspect} to disappear.\nTerminal screen:\n#{screen}"
+  end
+
+  def wait_for_file_content(path, expected, timeout: 2)
+    Timeout.timeout(timeout) do
+      loop do
+        return true if File.file?(path) && File.read(path).include?(expected)
+        sleep 0.02
+      end
+    end
+  rescue Timeout::Error
+    actual = File.file?(path) ? File.read(path) : '(file not created)'
+    raise "Timed out waiting for #{path.inspect} to contain #{expected.inspect}; got #{actual.inspect}"
   end
 
   def screen
@@ -231,10 +249,11 @@ RSpec.describe 'crystal.tui output application' do
     @terminal.wait_for('INPUT #2 [STRIPPED; WRAP]')
 
     @terminal.send_key(:alt_z)
-    @terminal.wait_for('ZOOMED')
+    @terminal.wait_for_file_content(@terminal.zoom_path, 'zoomed')
     @terminal.send_key(:alt_y)
-    @terminal.wait_for('YANKED')
-    Timeout.timeout(2) { sleep 0.02 until File.file?(@terminal.yank_path) }
-    expect(File.read(@terminal.yank_path)).to include('OUTPUT_NONZERO_STATUS')
+    @terminal.wait_for_file_content(@terminal.yank_path, 'OUTPUT_NONZERO_STATUS')
+    @terminal.send_key(:alt_z)
+    @terminal.wait_for_file_content(@terminal.zoom_path, 'restored')
+    expect(File.readlines(@terminal.zoom_path).map(&:strip)).to eq(%w[zoomed restored])
   end
 end

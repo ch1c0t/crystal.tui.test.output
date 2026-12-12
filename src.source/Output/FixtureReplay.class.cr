@@ -33,14 +33,33 @@
       path = File.join(@directory, filename)
       raise "Missing fixture file: #{path}" unless File.file?(path)
 
+      allowed_types = case filename
+                      when "input-events.jsonl"  then ["input", "select"]
+                      when "worker-events.jsonl" then ["output", "complete"]
+                      else
+                        raise "Unknown fixture source: #{filename}"
+                      end
+
       File.each_line(path) do |line|
         next if line.strip.empty?
         envelope = JSON.parse(line)
+        event = envelope["event"]
+        event_type = event["type"].as_s
+        unless allowed_types.includes?(event_type)
+          raise ArgumentError.new(
+            "#{filename} contains #{event_type.inspect}; expected #{allowed_types.join(" or ")} events."
+          )
+        end
+
+        at_ms = envelope["at_ms"].as_i.to_i32
+        raise ArgumentError.new("#{filename} has a negative at_ms value.") if at_ms < 0
+
         result << {
-          at_ms: envelope["at_ms"].as_i.to_i32,
-          event: envelope["event"],
+          at_ms: at_ms,
+          event: event,
         }
       end
     end
     result.sort_by { |entry| entry[:at_ms] }
   end
+

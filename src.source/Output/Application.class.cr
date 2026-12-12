@@ -45,8 +45,10 @@
         )
       end
     end
+
+    # Fixture events can arrive independently of terminal input. Mark the
+    # application dirty and let TUI::Application's event loop render the frame.
     @tui.invalidate
-    @tui.render if @tui.running
   end
 
   def handle(key_name : String) : Bool
@@ -101,3 +103,4 @@
     @tui.on(:select) { @view.select_from_list }
     @tui.on(:quit) { @tui.stop }
   end
+

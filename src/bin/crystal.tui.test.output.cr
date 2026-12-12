@@ -37,4 +37,13 @@ on_yank = ->(text : String) do
   nil
 end
 
-Output::Application.new(on_yank).run(fixture_directory)
+on_zoom = ->(zoomed : Bool) do
+  if path = ENV["OUTPUT_ZOOM_FILE"]?
+    File.open(path, "a") do |file|
+      file.puts(zoomed ? "zoomed" : "restored")
+    end
+  end
+  nil
+end
+
+Output::Application.new(on_yank, on_zoom).run(fixture_directory)

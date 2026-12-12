@@ -1,5 +1,6 @@
 require "spec"
 require "json"
+require "file_utils"
 require "../src/output"
 
 describe Output::Application do
@@ -68,5 +69,31 @@ describe Output::Application do
     app.handle("Alt+Y").should be_true
     zoom_states.should eq([true])
     app_yanked.should eq("fixture output")
+
+    frame = TUI::ANSI.strip(app.render_frame(10, 60))
+    frame.should contain("ZOOMED")
+    frame.should contain("YANKED")
+  end
+
+  it "rejects worker events in the input-side fixture" do
+    directory = File.join(".tmp", "fixture-protocol-#{Process.pid}")
+    FileUtils.mkdir_p(directory)
+    File.write(
+      File.join(directory, "input-events.jsonl"),
+      %({"at_ms":0,"event":{"type":"output","sequence":1,"chunk":"wrong source"}} + "\n"
+    )
+    File.write(
+      File.join(directory, "worker-events.jsonl"),
+      %({"at_ms":0,"event":{"type":"complete","sequence":1,"status":0}} + "\n"
+    )
+
+    begin
+      error = expect_raises(ArgumentError) do
+        Output::FixtureReplay.new(directory).play { |_| }
+      end
+      error.message.should contain("input-events.jsonl")
+    ensure
+      FileUtils.rm_rf(directory)
+    end
   end
 end
