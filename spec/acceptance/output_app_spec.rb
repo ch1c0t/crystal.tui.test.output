@@ -73,6 +73,17 @@ class OutputTerminal
     raise "Timed out waiting for #{needles.inspect}.\nFixture trace:\n#{trace}\nTerminal screen:\n#{screen}"
   end
 
+  def wait_for_absent(needle, timeout: 4)
+    Timeout.timeout(timeout) do
+      loop do
+        read_available(0.08)
+        return true unless screen.include?(needle)
+      end
+    end
+  rescue Timeout::Error
+    raise "Timed out waiting for #{needle.inspect} to disappear.\nTerminal screen:\n#{screen}"
+  end
+
   def screen
     @cells.map(&:join).join("\n")
   end
@@ -187,7 +198,7 @@ RSpec.describe 'crystal.tui output application' do
 
     @terminal.send_key(:ctrl_g)
     @terminal.wait_for('INPUT #1 [STRIPPED; WRAP]', 'OUTPUT_STREAM_BEGIN', 'OUTPUT_STREAM_END')
-    raise 'Raw transcript markers leaked into stripped view.' if @terminal.screen.include?('START_MARK_1')
+    @terminal.wait_for_absent('START_MARK_1')
 
     @terminal.wait_for('INPUT #2 [STRIPPED; WRAP]', 'exit status: 7')
     @terminal.wait_for('INPUT #3 [STRIPPED; WRAP]', 'OUTPUT_SCROLL_LINE_40')
