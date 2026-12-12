@@ -1,6 +1,8 @@
-class OutputViewportScenario < OutputScenario
+class OutputViewportScenario < TmuxREPL::Testing::Scenario
   step "start tmux.repl and wait for the output pane" do
-    start_output_app
+    executable = ENV["TMUX_REPL_BIN"]? || "./tmux-repl/bin/tmux.repl"
+    start_cli(executable, ["start"])
+    expect_visible("No inputs yet.")
   end
 
   step "scroll through a long output transcript vertically" do
@@ -13,8 +15,12 @@ class OutputViewportScenario < OutputScenario
     expect_output_without("OUTPUT_SCROLL_LINE_80")
 
     press(:output, "Down")
+    scrolled_down = wait_until(5.seconds) do
+      !current_output.includes?("OUTPUT_SCROLL_LINE_01")
+    end
+    raise "Down did not scroll the output viewport by one line." unless scrolled_down
+
     expect_visible("OUTPUT_SCROLL_LINE_02")
-    expect_output_without("OUTPUT_SCROLL_LINE_01")
 
     press(:output, "Up")
     expect_visible("OUTPUT_SCROLL_LINE_01")
