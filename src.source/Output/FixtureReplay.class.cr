@@ -8,7 +8,7 @@
     events.each do |entry|
       target = started_at + entry[:at_ms].milliseconds
       remaining = target - Time.instant
-      sleep remaining if remaining > Time::Span.zero
+      Fiber.sleep(remaining) if remaining > Time::Span.zero
       yield entry[:event]
     end
   end
