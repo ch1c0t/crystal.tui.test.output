@@ -1,6 +1,5 @@
   # The output protocol has two independent producers. Each has its own
   # crystal.queue queue; each forwards into one merged queue for the view.
-  class EventStreams
     getter input : EventStream
     getter worker : EventStream
 

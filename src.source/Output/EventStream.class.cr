@@ -1,6 +1,5 @@
   # A producer-facing queue. Multiple producers can publish independently of
   # the consumer; close drains pending events before pop reports closure.
-  class EventStream
     def initialize
       @queue = Queue(JSON::Any).new
       @mutex = Sync::Mutex.new

@@ -144,7 +144,6 @@ module Output
   class EventStream
       # A producer-facing queue. Multiple producers can publish independently of
       # the consumer; close drains pending events before pop reports closure.
-      class EventStream
         def initialize
           @queue = Queue(JSON::Any).new
           @mutex = Sync::Mutex.new
@@ -184,7 +183,6 @@ module Output
   class EventStreams
       # The output protocol has two independent producers. Each has its own
       # crystal.queue queue; each forwards into one merged queue for the view.
-      class EventStreams
         getter input : EventStream
         getter worker : EventStream
 
