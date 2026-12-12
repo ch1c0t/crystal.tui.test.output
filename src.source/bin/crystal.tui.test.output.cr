@@ -1,6 +1,5 @@
 require "../output"
 
-VERSION = "0.2.0"
 HELP_MESSAGE = <<-S
 Run the crystal.tui implementation of a tmux.repl.output-style view.
 
