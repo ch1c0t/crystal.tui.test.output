@@ -139,7 +139,6 @@ module Output
         @tui.on(:select) { @view.select_from_list }
         @tui.on(:quit) { @tui.stop }
       end
-
   end
 
   class EventStream
@@ -180,8 +179,6 @@ module Output
             end
           end
         end
-      end
-
   end
 
   class EventStreams
@@ -226,8 +223,6 @@ module Output
           @input.close
           @worker.close
         end
-      end
-
   end
 
   class FixtureReplay
@@ -314,7 +309,6 @@ module Output
 
         result.sort_by { |entry| entry[:at_ms] }
       end
-
   end
 
   class View < TUI::Widget
@@ -588,6 +582,5 @@ module Output
         @layout = layout
         nil
       end
-
   end
 end

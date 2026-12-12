@@ -17,8 +17,7 @@
 
     failure = nil
     2.times do
-      stream_failure = completed.receive
-      failure ||= stream_failure
+      failure ||= completed.receive
     end
     raise failure if failure
 

@@ -39,4 +39,3 @@
       @input.close
       @worker.close
     end
-  end
