@@ -56,6 +56,9 @@
         replay.play { |event| apply_event(event) }
       rescue ex
         STDERR.puts "Output fixture replay failed: #{ex.message}"
+        if path = ENV["OUTPUT_FIXTURE_TRACE_FILE"]?
+          File.open(path, "a") { |file| file.puts("replay error: #{ex.class}: #{ex.message}") }
+        end
       end
     end
     @tui.run
