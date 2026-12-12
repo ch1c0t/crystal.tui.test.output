@@ -1,4 +1,3 @@
-class View < TUI::Widget
   getter selected_sequence : UInt64?
   getter raw_view : Bool
   getter list_mode : Bool
@@ -269,4 +268,3 @@ class View < TUI::Widget
     @layout = layout
     nil
   end
-end
