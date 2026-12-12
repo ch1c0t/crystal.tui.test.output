@@ -1,2 +1,1 @@
-require "json"
-require "tui"
+VERSION = "0.2.0"
