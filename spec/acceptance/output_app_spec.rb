@@ -34,12 +34,13 @@ class OutputTerminal
     @temporary_directory = Dir.mktmpdir('crystal-tui-output')
     @yank_path = File.join(@temporary_directory, 'yanked-output.txt')
     fixture_directory = File.expand_path('../../test/fixtures', __dir__)
-    @pty, @pid = PTY.spawn(
+    @pty, @slave, @pid = PTY.spawn(
       { 'OUTPUT_YANK_FILE' => @yank_path, 'TERM' => 'xterm-256color' },
       'sh',
       '-c',
       "stty rows #{@height} cols #{@width}; exec ./bin/crystal.tui.test.output --fixture '#{fixture_directory}'"
     )
+    @slave.close
     @pty.sync = true
     wait_for('INPUT #1 [STREAMING; WRAP]', timeout: 4)
   end
@@ -78,6 +79,7 @@ class OutputTerminal
       end
     ensure
       @pty.close unless @pty.closed?
+      @slave.close unless @slave.closed?
       FileUtils.remove_entry(@temporary_directory) if File.directory?(@temporary_directory)
     end
   end
