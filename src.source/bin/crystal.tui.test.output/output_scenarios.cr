@@ -1,6 +1,0 @@
-require "./scenarios/output_scenario"
-require "./scenarios/output_rendering_scenario"
-require "./scenarios/output_exit_status_scenario"
-require "./scenarios/output_viewport_scenario"
-require "./scenarios/output_list_scenario"
-require "./scenarios/output_zoom_clipboard_scenario"
