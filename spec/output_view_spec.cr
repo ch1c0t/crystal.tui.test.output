@@ -161,7 +161,7 @@ describe "Mitamae file diff rendering" do
 
     (worker_events.size + 1).times { app.events.dispatch_next.should be_true }
 
-    frame = app.render_frame(16, 112)
+    frame = app.render_frame(80, 140)
     rendered_rows = frame.lines
     visible_rows = rendered_rows.map { |row| TUI::ANSI.strip(row).rstrip }
     visible = visible_rows.join("\n")
@@ -201,7 +201,7 @@ describe "Mitamae file diff rendering" do
 
   it "reassembles a split SGR sequence and retains color on wrapped streaming and completed rows" do
     worker_events = mitamae_worker_events
-    output_events = worker_events.select { |event| event["type"].as_s == "output" }
+    output_events = worker_events.select { |event| event["type"].as_s == "output" }.first(5)
     complete_event = worker_events.find { |event| event["type"].as_s == "complete" }.not_nil!
     app = Output::Application.new
 
@@ -239,11 +239,44 @@ describe "Mitamae file diff rendering" do
     Output::EventDecoder.publish_worker(app.events, complete_event).should be_true
     app.events.dispatch_next.should be_true
 
+    20.times { app.handle("PageUp").should be_true }
     completed_frame = app.render_frame(18, 52)
     completed_rows = completed_frame.lines
     completed_visible = completed_rows.map { |row| TUI::ANSI.strip(row).rstrip }
     completed_visible.join.should contain("INPUT #1 [STRIPPED; WRAP]")
     completed_visible.join.should contain("-application_mode=legacy-compatibility-with-an-older-backend")
     completed_visible.join.should contain("+application_mode=modern-compatibility-with-the-current-backend")
+  end
+end
+
+
+describe "Mitamae output scrolling" do
+  it "scrolls a long completed transcript to its beginning and back to its end" do
+    worker_events = mitamae_worker_events
+    app = Output::Application.new
+
+    Output::EventDecoder.publish_input_json(
+      app.events,
+      %({"type":"input","sequence":1,"command":"mitamae local recipe.rb"})
+    ).should be_true
+    worker_events.each do |event|
+      Output::EventDecoder.publish_worker(app.events, event).should be_true
+    end
+    (worker_events.size + 1).times { app.events.dispatch_next.should be_true }
+
+    tail = TUI::ANSI.strip(app.render_frame(40, 120))
+    tail.should contain("package[mitamae-demo-resource-48]")
+    tail.should_not contain("--- /tmp/mitamae-example.conf")
+
+    app.handle("PageUp").should be_true
+    beginning = TUI::ANSI.strip(app.render_frame(40, 120))
+    beginning.should contain(" INFO : --- /tmp/mitamae-example.conf")
+    beginning.should contain("package[mitamae-demo-resource-01]")
+    beginning.should_not contain("package[mitamae-demo-resource-48]")
+
+    app.handle("PageDown").should be_true
+    tail_again = TUI::ANSI.strip(app.render_frame(40, 120))
+    tail_again.should contain("package[mitamae-demo-resource-48]")
+    tail_again.should_not contain("--- /tmp/mitamae-example.conf")
   end
 end
