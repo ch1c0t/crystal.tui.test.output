@@ -46,38 +46,40 @@
     @layout.preferred_height(width)
   end
 
-  # Consume the event objects published by the input and worker sides.
-  def apply(event : JSON::Any) : Nil
-    data = event.as_h
-    sequence = data["sequence"].as_i.to_u64
-
-    case data["type"].as_s
-    when "input"
-      unless @inputs.has_key?(sequence)
-        @sequence_order << sequence
-      end
-      @inputs[sequence] = data["command"].as_s
-      @outputs[sequence] = @outputs[sequence]? || ""
-      @selected_sequence = sequence
-      sync_viewport
-    when "select"
-      select_sequence(sequence) if @inputs.has_key?(sequence)
-    when "output"
-      chunk = data["chunk"].as_s
-      @outputs[sequence] = (@outputs[sequence]? || "") + chunk
-      if @selected_sequence == sequence && (!@statuses.has_key?(sequence) || @raw_view)
-        @viewport.append(chunk)
-      end
-    when "complete"
-      @statuses[sequence] = data["status"].as_i.to_i32
-      if clean_output = data["clean_output"]?
-        @clean_outputs[sequence] = clean_output.as_s
-      end
-      sync_viewport if @selected_sequence == sequence
-    else
-      raise ArgumentError.new("Unknown output event type: #{data["type"].as_s}")
+  # Events are decoded by EventDecoder before they enter TUI::EventQueue.
+  def apply(event : InputEvent) : Nil
+    sequence = event.sequence
+    unless @inputs.has_key?(sequence)
+      @sequence_order << sequence
     end
+    @inputs[sequence] = event.command
+    @outputs[sequence] = @outputs[sequence]? || ""
+    @selected_sequence = sequence
+    sync_viewport
+    refresh
+  end
 
+  def apply(event : SelectEvent) : Nil
+    select_sequence(event.sequence) if @inputs.has_key?(event.sequence)
+    refresh
+  end
+
+  def apply(event : OutputChunkEvent) : Nil
+    sequence = event.sequence
+    chunk = event.chunk
+    @outputs[sequence] = (@outputs[sequence]? || "") + chunk
+    if @selected_sequence == sequence && (!@statuses.has_key?(sequence) || @raw_view)
+      @viewport.append(chunk)
+    end
+    refresh
+  end
+
+  def apply(event : CompleteEvent) : Nil
+    @statuses[event.sequence] = event.status
+    if clean_output = event.clean_output
+      @clean_outputs[event.sequence] = clean_output
+    end
+    sync_viewport if @selected_sequence == event.sequence
     refresh
   end
 

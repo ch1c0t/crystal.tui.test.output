@@ -6,8 +6,9 @@ the interaction model of `tmux.repl.output`.
 
 This project **does not depend on tmux-repl** and does not launch
 `tmux.repl.input` or `tmux.repl.worker`. JSONL fixtures provide the same
-event records those producer processes send to an output view. The view can
-also consume events from live producers without changing its event handler.
+event records those producer processes send to an output view. Fixture replay
+and live LavinMQ consumers publish typed events through the same
+`TUI::EventQueue` used by keyboard input.
 
 ## Build
 
@@ -50,39 +51,38 @@ Press `q` to quit. The app demonstrates:
 - Alt+Z and Alt+Y host callbacks, recorded through `OUTPUT_ZOOM_FILE` and
   `OUTPUT_YANK_FILE`.
 
-## Event streams
+## Typed event streams
 
-The view consumes a merged stream of JSON events. `Output::EventStreams`
-provides one `crystal.queue` queue for each producer:
+The output view registers handlers for `InputEvent`, `SelectEvent`,
+`OutputChunkEvent`, and `CompleteEvent` using `TUI::Application#on_event`.
+The TUI application also publishes decoded keyboard events to the same
+`TUI::EventQueue`, so view state is updated by one sequential dispatcher.
 
-- `input`: `input` and `select` events.
-- `worker`: `output` chunks and `complete` events.
-
-Each queue is independent. The fan-in forwards events to the application in
-arrival order while preserving the order published by each individual source.
-The view and key handling do not depend on whether an event came from a fixture
-or a broker.
-
-Fixture replay and a future LavinMQ consumer use the same producer API:
+Producer JSON is decoded at the boundary. Fixture replay and live LavinMQ
+consumers use the same adapters:
 
 ```crystal
-streams = Output::EventStreams.new
+application = Output::Application.new
+events = application.events
 
-# In the input-stream consumer:
-streams.input.push_json(message_body)
+# Input stream consumer:
+Output::EventDecoder.publish_input_json(events, message_body)
 
-# In the worker-stream consumer:
-streams.worker.push_json(message_body)
+# Worker stream consumer:
+Output::EventDecoder.publish_worker_json(events, message_body)
 
-# The application consumes both queues through one event handler:
-Output::Application.new.run(streams)
+application.run
 ```
 
-`push_json` decodes the JSON message body and returns `false` after its queue
-has been closed. A producer should close its queue when that source ends.
-The application closes both queues when the TUI exits. The repository does not
-add an AMQP dependency; a LavinMQ adapter only needs to forward each stream
-message to the corresponding queue.
+The input adapter accepts `input` and `select` events; the worker adapter
+accepts `output` and `complete` events. Each publishes a typed event to the
+shared queue. Message order from each producer is preserved, while the queue
+establishes the actual enqueue order between independent producers and
+keyboard input.
+
+No AMQP dependency is included. A LavinMQ adapter only needs to forward each
+message body to the appropriate `EventDecoder` method. The view does not know
+whether an event originated from JSONL or a broker.
 
 ## Fixture protocol
 
@@ -99,11 +99,8 @@ Each JSONL record wraps an ordinary event in a fixture-only `at_ms` timestamp:
 {"at_ms": 100, "event": {"type": "output", "sequence": 1, "chunk": "hello\\n"}}
 ```
 
-The wrapper controls replay timing; the nested event is the payload consumed
-by the view. The fixture loader validates each producer's event types, then
-publishes the records to their respective queues using a shared start time.
-The queues are merged by arrival, just as independently consumed live streams
-would be.
+The wrapper controls replay timing. The nested event is decoded into the same
+typed event object that a LavinMQ consumer would publish.
 
 ## What comes from crystal.tui
 
@@ -112,7 +109,7 @@ The output view is composed from the library's `Column`, `Text`,
 `TUI::Application`. A `TUI::Keymap` connects terminal keys to application
 callbacks. The view owns output-specific state (raw/stripped mode, selected
 sequence, and available-output list); the TUI library owns layout, rendering,
-key decoding, and terminal lifecycle.
+key decoding, event dispatch, and terminal lifecycle.
 
 Host integrations such as actually resizing a Tmux pane or writing to the
 desktop clipboard are injected as callbacks. The demo records those actions

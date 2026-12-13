@@ -4,7 +4,7 @@ require "file_utils"
 require "../src/output"
 
 describe Output::Application do
-  it "renders input and worker events with the TUI widgets" do
+  it "renders typed input and worker events with the TUI widgets" do
     app = Output::Application.new
     app.apply_event(JSON.parse(%({"type":"input","sequence":1,"command":"printf hello"})))
     app.apply_event(JSON.parse(%({"type":"output","sequence":1,"chunk":"START_MARK_1\\nhello\\nEND_MARK_1\\n"})))
@@ -29,7 +29,7 @@ describe Output::Application do
     app.apply_event(JSON.parse(%({"type":"complete","sequence":1,"status":0,"clean_output":"OUTPUT_WIDE_BEGIN_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX_OUTPUT_WIDE_END"})))
 
     app.handle("Ctrl+W").should be_true
-    app.render_frame(10, 30) # Let the viewport measure its no-wrap width before End.
+    app.render_frame(10, 30)
     app.handle("End").should be_true
     frame = TUI::ANSI.strip(app.render_frame(10, 30))
     frame.should contain("_OUTPUT_WIDE_END")
@@ -87,43 +87,53 @@ describe Output::Application do
       %({"at_ms":0,"event":{"type":"complete","sequence":1,"status":0}}) + "\n"
     )
 
-    streams = Output::EventStreams.new
+    events = TUI::EventQueue.new
     begin
       error = expect_raises(ArgumentError) do
-        Output::FixtureReplay.new(directory).play(streams)
+        Output::FixtureReplay.new(directory).play(events)
       end
       error.message.to_s.should contain("input-events.jsonl")
     ensure
-      streams.close
+      events.close
       FileUtils.rm_rf(directory)
     end
   end
 end
 
-describe Output::EventStreams do
-  it "merges the two producer queues and preserves order within each source" do
-    streams = Output::EventStreams.new
+describe Output::EventDecoder do
+  it "publishes broker message bodies through the same typed event handlers" do
+    app = Output::Application.new
 
-    streams.input.push_json(%({"source":"input","sequence":1})).should be_true
-    streams.worker.push_json(%({"source":"worker","sequence":1})).should be_true
-    streams.input.push_json(%({"source":"input","sequence":2})).should be_true
-    streams.worker.push_json(%({"source":"worker","sequence":2})).should be_true
+    Output::EventDecoder.publish_input_json(
+      app.events,
+      %({"type":"input","sequence":9,"command":"printf broker"})
+    ).should be_true
+    Output::EventDecoder.publish_worker_json(
+      app.events,
+      %({"type":"output","sequence":9,"chunk":"broker output"})
+    ).should be_true
+    Output::EventDecoder.publish_worker_json(
+      app.events,
+      %({"type":"complete","sequence":9,"status":0,"clean_output":"broker output"})
+    ).should be_true
 
-    streams.input.close
-    streams.worker.close
-    streams.input.push_json(%({"source":"input","sequence":3})).should be_false
+    app.events.dispatch_next.should be_true
+    app.events.dispatch_next.should be_true
+    app.events.dispatch_next.should be_true
 
-    received = [] of JSON::Any
-    streams.each { |event| received << event }
+    frame = TUI::ANSI.strip(app.render_frame(12, 60))
+    frame.should contain("INPUT #9 [STRIPPED; WRAP]")
+    frame.should contain("broker output")
+  end
 
-    input_sequences = received
-      .select { |event| event["source"].as_s == "input" }
-      .map { |event| event["sequence"].as_i }
-    worker_sequences = received
-      .select { |event| event["source"].as_s == "worker" }
-      .map { |event| event["sequence"].as_i }
-
-    input_sequences.should eq([1_i64, 2_i64])
-    worker_sequences.should eq([1_i64, 2_i64])
+  it "rejects event types that do not belong to a producer stream" do
+    events = TUI::EventQueue.new
+    expect_raises(ArgumentError) do
+      Output::EventDecoder.publish_input_json(
+        events,
+        %({"type":"output","sequence":1,"chunk":"wrong stream"})
+      )
+    end
+    events.close
   end
 end
