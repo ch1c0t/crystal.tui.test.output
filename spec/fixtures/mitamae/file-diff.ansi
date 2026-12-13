@@ -1,0 +1,6 @@
+[31m INFO : --- /tmp/mitamae-example.conf[0m
+[32m INFO : +++ /tmp/mitamae-example.conf.tmp[0m
+ INFO : @@ -1,2 +1,2 @@
+[31m INFO : -application_mode=legacy-compatibility-with-an-older-backend[0m
+[32m INFO : +application_mode=modern-compatibility-with-the-current-backend[0m
+ INFO :  unchanged_setting=preserved
