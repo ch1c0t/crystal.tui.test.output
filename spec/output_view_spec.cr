@@ -153,7 +153,7 @@ describe "Mitamae file diff rendering" do
 
     Output::EventDecoder.publish_input_json(
       app.events,
-      %({"type":"input","sequence":21,"command":"mitamae local recipe.rb"})
+      %({"type":"input","sequence":1,"command":"mitamae local recipe.rb"})
     ).should be_true
     worker_events.each do |event|
       Output::EventDecoder.publish_worker(app.events, event).should be_true
@@ -166,7 +166,7 @@ describe "Mitamae file diff rendering" do
     visible_rows = rendered_rows.map { |row| TUI::ANSI.strip(row).rstrip }
     visible = visible_rows.join("\n")
 
-    visible.should contain("INPUT #21 [STRIPPED; WRAP]")
+    visible.should contain("INPUT #1 [STRIPPED; WRAP]")
     visible.should contain(" INFO : --- /tmp/mitamae-example.conf")
     visible.should contain(" INFO : +++ /tmp/mitamae-example.conf.tmp")
     visible.should contain(" INFO : @@ -1,2 +1,2 @@")
@@ -207,7 +207,7 @@ describe "Mitamae file diff rendering" do
 
     Output::EventDecoder.publish_input_json(
       app.events,
-      %({"type":"input","sequence":22,"command":"mitamae local recipe.rb"})
+      %({"type":"input","sequence":1,"command":"mitamae local recipe.rb"})
     ).should be_true
     output_events.each do |event|
       Output::EventDecoder.publish_worker(app.events, event).should be_true
@@ -242,7 +242,7 @@ describe "Mitamae file diff rendering" do
     completed_frame = app.render_frame(18, 52)
     completed_rows = completed_frame.lines
     completed_visible = completed_rows.map { |row| TUI::ANSI.strip(row).rstrip }
-    completed_visible.join.should contain("INPUT #22 [STRIPPED; WRAP]")
+    completed_visible.join.should contain("INPUT #1 [STRIPPED; WRAP]")
     completed_visible.join.should contain("-application_mode=legacy-compatibility-with-an-older-backend")
     completed_visible.join.should contain("+application_mode=modern-compatibility-with-the-current-backend")
   end
