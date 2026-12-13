@@ -184,9 +184,9 @@ describe "Mitamae file diff rendering" do
     rendered_rows[green_header_index].should contain("\e[32m")
     rendered_rows[green_header_index].should_not contain("\e[31m")
 
-    rendered_rows[red_index].should contain("\e[31m-\\e[0m")
+    rendered_rows[red_index].should contain("\e[31m-\e[0m")
     rendered_rows[red_index].should_not contain("\e[32m")
-    rendered_rows[green_index].should contain("\e[32m+\\e[0m")
+    rendered_rows[green_index].should contain("\e[32m+\e[0m")
     rendered_rows[green_index].should_not contain("\e[31m")
 
     rendered_rows[hunk_index].should_not contain("\e[31m")
