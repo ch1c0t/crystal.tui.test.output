@@ -239,7 +239,7 @@ describe "Mitamae file diff rendering" do
     Output::EventDecoder.publish_worker(app.events, complete_event).should be_true
     app.events.dispatch_next.should be_true
 
-    5.times { app.handle("PageUp").should be_true }
+    20.times { app.handle("PageUp").should be_true }
     completed_frame = app.render_frame(18, 52)
     completed_rows = completed_frame.lines
     completed_visible = completed_rows.map { |row| TUI::ANSI.strip(row).rstrip }
