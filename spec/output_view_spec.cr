@@ -139,30 +139,32 @@ describe Output::EventDecoder do
 end
 
 
+
+def mitamae_worker_events : Array(JSON::Any)
+  path = File.expand_path("../test/fixtures/mitamae/worker-events.jsonl", __DIR__)
+  File.read_lines(path).map { |line| JSON.parse(line)["event"] }
+end
+
 describe "Mitamae file diff rendering" do
   it "preserves diff markers and applies the logger's red, green, and clear styles" do
-    transcript = File.read(File.join(__DIR__, "fixtures", "mitamae", "file-diff.ansi"))
+    worker_events = mitamae_worker_events
+    transcript = worker_events.last["clean_output"].as_s
     app = Output::Application.new
 
     Output::EventDecoder.publish_input_json(
       app.events,
       %({"type":"input","sequence":21,"command":"mitamae local recipe.rb"})
     ).should be_true
-    Output::EventDecoder.publish_worker_json(
-      app.events,
-      {"type" => "output", "sequence" => 21, "chunk" => transcript}.to_json
-    ).should be_true
-    Output::EventDecoder.publish_worker_json(
-      app.events,
-      {"type" => "complete", "sequence" => 21, "status" => 0, "clean_output" => transcript}.to_json
-    ).should be_true
+    worker_events.each do |event|
+      Output::EventDecoder.publish_worker(app.events, event).should be_true
+    end
 
-    3.times { app.events.dispatch_next.should be_true }
+    (worker_events.size + 1).times { app.events.dispatch_next.should be_true }
 
     frame = app.render_frame(16, 112)
     rendered_rows = frame.lines
     visible_rows = rendered_rows.map { |row| TUI::ANSI.strip(row).rstrip }
-    visible = visible_rows.join("\n")
+    visible = visible_rows.join("\\n")
 
     visible.should contain("INPUT #21 [STRIPPED; WRAP]")
     visible.should contain(" INFO : --- /tmp/mitamae-example.conf")
@@ -179,51 +181,46 @@ describe "Mitamae file diff rendering" do
     green_index = visible_rows.index { |row| row.includes?("+application_mode=") }.not_nil!
     context_index = visible_rows.index { |row| row.includes?("unchanged_setting=preserved") }.not_nil!
 
-    rendered_rows[red_header_index].should contain("\e[31m")
-    rendered_rows[red_header_index].should_not contain("\e[32m")
-    rendered_rows[green_header_index].should contain("\e[32m")
-    rendered_rows[green_header_index].should_not contain("\e[31m")
+    rendered_rows[red_header_index].should contain("\\e[31m")
+    rendered_rows[red_header_index].should_not contain("\\e[32m")
+    rendered_rows[green_header_index].should contain("\\e[32m")
+    rendered_rows[green_header_index].should_not contain("\\e[31m")
 
-    rendered_rows[red_index].should contain("\e[31m-\e[0m")
-    rendered_rows[red_index].should_not contain("\e[32m")
-    rendered_rows[green_index].should contain("\e[32m+\e[0m")
-    rendered_rows[green_index].should_not contain("\e[31m")
+    rendered_rows[red_index].should contain("\\e[31m-\\e[0m")
+    rendered_rows[red_index].should_not contain("\\e[32m")
+    rendered_rows[green_index].should contain("\\e[32m+\\e[0m")
+    rendered_rows[green_index].should_not contain("\\e[31m")
 
-    rendered_rows[hunk_index].should_not contain("\e[31m")
-    rendered_rows[hunk_index].should_not contain("\e[32m")
-    rendered_rows[context_index].should_not contain("\e[31m")
-    rendered_rows[context_index].should_not contain("\e[32m")
+    rendered_rows[hunk_index].should_not contain("\\e[31m")
+    rendered_rows[hunk_index].should_not contain("\\e[32m")
+    rendered_rows[context_index].should_not contain("\\e[31m")
+    rendered_rows[context_index].should_not contain("\\e[32m")
+    transcript.should contain("\\e[31m")
+    transcript.should contain("\\e[32m")
   end
 
-  it "reassembles split SGR sequences and retains color on wrapped streaming and completed rows" do
-    transcript = File.read(File.join(__DIR__, "fixtures", "mitamae", "file-diff.ansi"))
-    green_sequence = transcript.index("\e[32m").not_nil!
-    split_at = green_sequence + 3
-    first_chunk = transcript.byte_slice(0, split_at)
-    second_chunk = transcript.byte_slice(split_at, transcript.bytesize - split_at)
+  it "reassembles a split SGR sequence and retains color on wrapped streaming and completed rows" do
+    worker_events = mitamae_worker_events
+    output_events = worker_events.select { |event| event["type"].as_s == "output" }
+    complete_event = worker_events.find { |event| event["type"].as_s == "complete" }.not_nil!
     app = Output::Application.new
 
     Output::EventDecoder.publish_input_json(
       app.events,
       %({"type":"input","sequence":22,"command":"mitamae local recipe.rb"})
     ).should be_true
-    Output::EventDecoder.publish_worker_json(
-      app.events,
-      {"type" => "output", "sequence" => 22, "chunk" => first_chunk}.to_json
-    ).should be_true
-    Output::EventDecoder.publish_worker_json(
-      app.events,
-      {"type" => "output", "sequence" => 22, "chunk" => second_chunk}.to_json
-    ).should be_true
+    output_events.each do |event|
+      Output::EventDecoder.publish_worker(app.events, event).should be_true
+    end
 
-    3.times { app.events.dispatch_next.should be_true }
+    (output_events.size + 1).times { app.events.dispatch_next.should be_true }
 
     streaming_frame = app.render_frame(18, 52)
     streaming_rows = streaming_frame.lines
     streaming_visible = streaming_rows.map { |row| TUI::ANSI.strip(row).rstrip }
     streaming_visible.join.should contain("-application_mode=legacy-compatibility-with-an-older-backend")
     streaming_visible.join.should contain("+application_mode=modern-compatibility-with-the-current-backend")
-    streaming_visible.join.should_not contain("\e")
+    streaming_visible.join.should_not contain("\\e")
 
     red_index = streaming_visible.index { |row| row.includes?("-application_mode=") }.not_nil!
     green_index = streaming_visible.index { |row| row.includes?("+application_mode=") }.not_nil!
@@ -231,18 +228,15 @@ describe "Mitamae file diff rendering" do
     (green_index + 1).should be < streaming_rows.size
 
     [red_index, red_index + 1].each do |index|
-      streaming_rows[index].should contain("\e[31m")
-      streaming_rows[index].should_not contain("\e[32m")
+      streaming_rows[index].should contain("\\e[31m")
+      streaming_rows[index].should_not contain("\\e[32m")
     end
     [green_index, green_index + 1].each do |index|
-      streaming_rows[index].should contain("\e[32m")
-      streaming_rows[index].should_not contain("\e[31m")
+      streaming_rows[index].should contain("\\e[32m")
+      streaming_rows[index].should_not contain("\\e[31m")
     end
 
-    Output::EventDecoder.publish_worker_json(
-      app.events,
-      {"type" => "complete", "sequence" => 22, "status" => 0, "clean_output" => transcript}.to_json
-    ).should be_true
+    Output::EventDecoder.publish_worker(app.events, complete_event).should be_true
     app.events.dispatch_next.should be_true
 
     completed_frame = app.render_frame(18, 52)
