@@ -46,9 +46,12 @@ To observe Mitamae-style colored output, run the dedicated scenario:
 ./bin/crystal.tui.test.output --fixture test/fixtures/mitamae
 ```
 
-That scenario replays a file-resource diff: deleted lines are red, added lines
-are green, and diff markers and context remain visible. It uses the ordinary
-input/worker JSONL event pipeline and does not require Mitamae to be installed.
+That scenario replays a file-resource diff followed by 48 green resource-change
+messages. Its 54-line transcript exceeds the default viewport, so PageUp and
+PageDown let you inspect the beginning and end of the output. Deleted lines
+are red, added lines and resource-attribute changes are green, and diff markers
+and context remain visible. It uses the ordinary input/worker JSONL event
+pipeline and does not require Mitamae to be installed.
 The transcript is a deterministic, source-derived example, not a byte-for-byte
 capture from a pinned Mitamae binary. See
 [`test/fixtures/mitamae/README.md`](test/fixtures/mitamae/README.md) for details.
