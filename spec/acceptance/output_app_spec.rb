@@ -24,7 +24,7 @@ class OutputTerminal
 
   attr_reader :yank_path, :zoom_path
 
-  def initialize
+  def initialize(fixture_directory: 'test/fixtures')
     @height = 40
     @width = 120
     @cells = Array.new(@height) { Array.new(@width, ' ') }
@@ -35,7 +35,7 @@ class OutputTerminal
     @yank_path = File.join(@temporary_directory, 'yanked-output.txt')
     @zoom_path = File.join(@temporary_directory, 'zoom-actions.txt')
     @trace_path = File.join(@temporary_directory, 'fixture-trace.log')
-    fixture_directory = File.expand_path('../../test/fixtures', __dir__)
+    fixture_directory = File.expand_path("../../#{fixture_directory}", __dir__)
     @pty, @pty_write, @pid = PTY.spawn(
       {
         'OUTPUT_YANK_FILE' => @yank_path,
@@ -255,5 +255,27 @@ RSpec.describe 'crystal.tui output application' do
     @terminal.send_key(:alt_z)
     @terminal.wait_for_file_content(@terminal.zoom_path, 'restored')
     expect(File.readlines(@terminal.zoom_path).map(&:strip)).to eq(%w[zoomed restored])
+  end
+end
+
+
+RSpec.describe 'Mitamae output fixture' do
+  it 'renders the diff markers and completed command in the interactive application' do
+    terminal = OutputTerminal.new(fixture_directory: 'test/fixtures/mitamae')
+    begin
+      terminal.wait_for('INPUT #1 [STREAMING; WRAP]', ' INFO : --- /tmp/mitamae-example.conf')
+      terminal.wait_for(
+        'INPUT #1 [STRIPPED; WRAP]',
+        'exit status: 0',
+        ' INFO : --- /tmp/mitamae-example.conf',
+        ' INFO : +++ /tmp/mitamae-example.conf.tmp',
+        ' INFO : @@ -1,2 +1,2 @@',
+        ' INFO : -application_mode=legacy-compatibility-with-an-older-backend',
+        ' INFO : +application_mode=modern-compatibility-with-the-current-backend',
+        ' INFO :  unchanged_setting=preserved'
+      )
+    ensure
+      terminal.close
+    end
   end
 end

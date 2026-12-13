@@ -40,6 +40,19 @@ From an interactive terminal:
 ./bin/crystal.tui.test.output --fixture test/fixtures
 ```
 
+To observe Mitamae-style colored output, run the dedicated scenario:
+
+```sh
+./bin/crystal.tui.test.output --fixture test/fixtures/mitamae
+```
+
+That scenario replays a file-resource diff: deleted lines are red, added lines
+are green, and diff markers and context remain visible. It uses the ordinary
+input/worker JSONL event pipeline and does not require Mitamae to be installed.
+The transcript is a deterministic, source-derived example, not a byte-for-byte
+capture from a pinned Mitamae binary. See
+[`test/fixtures/mitamae/README.md`](test/fixtures/mitamae/README.md) for details.
+
 Press `q` to quit. The app demonstrates:
 
 - Streaming output followed by the STRIPPED view and a displayed exit status.
