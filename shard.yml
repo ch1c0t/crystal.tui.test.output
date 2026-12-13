@@ -9,5 +9,5 @@ targets:
 dependencies:
   tui:
     github: ch1c0t/crystal.tui
-    branch: feature/typed-event-queue
+    branch: main
 crystal: ">= 1.22.0"
