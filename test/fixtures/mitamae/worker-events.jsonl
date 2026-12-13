@@ -1,0 +1,6 @@
+{"at_ms":120,"event":{"type":"output","sequence":1,"chunk":"\u001b[31m INFO : --- /tmp/mitamae-example.conf\u001b[0m\n\u001b[3"}}
+{"at_ms":300,"event":{"type":"output","sequence":1,"chunk":"2m INFO : +++ /tmp/mitamae-example.conf.tmp\u001b[0m\n INFO : @@ -1,2 +1,2 @@\n"}}
+{"at_ms":520,"event":{"type":"output","sequence":1,"chunk":"\u001b[31m INFO : -application_mode=legacy-compatibility-with-an-older-backend\u001b[0m\n"}}
+{"at_ms":760,"event":{"type":"output","sequence":1,"chunk":"\u001b[32m INFO : +application_mode=modern-compatibility-with-the-current-backend\u001b[0m\n"}}
+{"at_ms":980,"event":{"type":"output","sequence":1,"chunk":" INFO :  unchanged_setting=preserved\n"}}
+{"at_ms":1320,"event":{"type":"complete","sequence":1,"status":0,"clean_output":"\u001b[31m INFO : --- /tmp/mitamae-example.conf\u001b[0m\n\u001b[32m INFO : +++ /tmp/mitamae-example.conf.tmp\u001b[0m\n INFO : @@ -1,2 +1,2 @@\n\u001b[31m INFO : -application_mode=legacy-compatibility-with-an-older-backend\u001b[0m\n\u001b[32m INFO : +application_mode=modern-compatibility-with-the-current-backend\u001b[0m\n INFO :  unchanged_setting=preserved\n"}}
