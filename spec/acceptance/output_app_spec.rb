@@ -269,18 +269,18 @@ RSpec.describe 'Mitamae output fixture' do
         'exit status: 0',
         'package[mitamae-demo-resource-48]'
       )
-      raise 'The initial view should follow the final resource output.' if terminal.screen.include?('--- /tmp/mitamae-example.conf')
+      terminal.wait_for_absent('--- /tmp/mitamae-example.conf')
 
       terminal.send_key(:page_up)
       terminal.wait_for(
         ' INFO : --- /tmp/mitamae-example.conf',
         'package[mitamae-demo-resource-01]'
       )
-      raise 'PageUp should leave the final resource off-screen.' if terminal.screen.include?('package[mitamae-demo-resource-48]')
+      terminal.wait_for_absent('package[mitamae-demo-resource-48]')
 
       terminal.send_key(:page_down)
       terminal.wait_for('package[mitamae-demo-resource-48]')
-      raise 'PageDown should return to the end of the transcript.' if terminal.screen.include?('--- /tmp/mitamae-example.conf')
+      terminal.wait_for_absent('--- /tmp/mitamae-example.conf')
     ensure
       terminal.close
     end
