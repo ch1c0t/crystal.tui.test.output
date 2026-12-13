@@ -164,7 +164,7 @@ describe "Mitamae file diff rendering" do
     frame = app.render_frame(16, 112)
     rendered_rows = frame.lines
     visible_rows = rendered_rows.map { |row| TUI::ANSI.strip(row).rstrip }
-    visible = visible_rows.join("\\n")
+    visible = visible_rows.join("\n")
 
     visible.should contain("INPUT #21 [STRIPPED; WRAP]")
     visible.should contain(" INFO : --- /tmp/mitamae-example.conf")
@@ -181,22 +181,22 @@ describe "Mitamae file diff rendering" do
     green_index = visible_rows.index { |row| row.includes?("+application_mode=") }.not_nil!
     context_index = visible_rows.index { |row| row.includes?("unchanged_setting=preserved") }.not_nil!
 
-    rendered_rows[red_header_index].should contain("\\e[31m")
-    rendered_rows[red_header_index].should_not contain("\\e[32m")
-    rendered_rows[green_header_index].should contain("\\e[32m")
-    rendered_rows[green_header_index].should_not contain("\\e[31m")
+    rendered_rows[red_header_index].should contain("\e[31m")
+    rendered_rows[red_header_index].should_not contain("\e[32m")
+    rendered_rows[green_header_index].should contain("\e[32m")
+    rendered_rows[green_header_index].should_not contain("\e[31m")
 
-    rendered_rows[red_index].should contain("\\e[31m-\\e[0m")
-    rendered_rows[red_index].should_not contain("\\e[32m")
-    rendered_rows[green_index].should contain("\\e[32m+\\e[0m")
-    rendered_rows[green_index].should_not contain("\\e[31m")
+    rendered_rows[red_index].should contain("\e[31m-\e[0m")
+    rendered_rows[red_index].should_not contain("\e[32m")
+    rendered_rows[green_index].should contain("\e[32m+\e[0m")
+    rendered_rows[green_index].should_not contain("\e[31m")
 
-    rendered_rows[hunk_index].should_not contain("\\e[31m")
-    rendered_rows[hunk_index].should_not contain("\\e[32m")
-    rendered_rows[context_index].should_not contain("\\e[31m")
-    rendered_rows[context_index].should_not contain("\\e[32m")
-    transcript.should contain("\\e[31m")
-    transcript.should contain("\\e[32m")
+    rendered_rows[hunk_index].should_not contain("\e[31m")
+    rendered_rows[hunk_index].should_not contain("\e[32m")
+    rendered_rows[context_index].should_not contain("\e[31m")
+    rendered_rows[context_index].should_not contain("\e[32m")
+    transcript.should contain("\e[31m")
+    transcript.should contain("\e[32m")
   end
 
   it "reassembles a split SGR sequence and retains color on wrapped streaming and completed rows" do
@@ -220,7 +220,7 @@ describe "Mitamae file diff rendering" do
     streaming_visible = streaming_rows.map { |row| TUI::ANSI.strip(row).rstrip }
     streaming_visible.join.should contain("-application_mode=legacy-compatibility-with-an-older-backend")
     streaming_visible.join.should contain("+application_mode=modern-compatibility-with-the-current-backend")
-    streaming_visible.join.should_not contain("\\e")
+    streaming_visible.join.should_not contain("\e")
 
     red_index = streaming_visible.index { |row| row.includes?("-application_mode=") }.not_nil!
     green_index = streaming_visible.index { |row| row.includes?("+application_mode=") }.not_nil!
@@ -228,12 +228,12 @@ describe "Mitamae file diff rendering" do
     (green_index + 1).should be < streaming_rows.size
 
     [red_index, red_index + 1].each do |index|
-      streaming_rows[index].should contain("\\e[31m")
-      streaming_rows[index].should_not contain("\\e[32m")
+      streaming_rows[index].should contain("\e[31m")
+      streaming_rows[index].should_not contain("\e[32m")
     end
     [green_index, green_index + 1].each do |index|
-      streaming_rows[index].should contain("\\e[32m")
-      streaming_rows[index].should_not contain("\\e[31m")
+      streaming_rows[index].should contain("\e[32m")
+      streaming_rows[index].should_not contain("\e[31m")
     end
 
     Output::EventDecoder.publish_worker(app.events, complete_event).should be_true
