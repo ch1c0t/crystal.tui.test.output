@@ -1,11 +1,11 @@
 require "json"
-require "queue"
 require "tui"
 
 module Output
 
   class Application
       getter view : View
+      getter events : TUI::EventQueue
 
       @tui : TUI::Application
       @on_yank : Proc(String, Nil)?
@@ -38,25 +38,15 @@ module Output
         keymap.bind("q", :quit, description: "Quit")
 
         @tui = TUI::Application.new(@view, keymap: keymap)
+        @events = @tui.events
+        bind_events
         bind_actions
       end
 
+      # Synchronous dispatch is useful for view specs and diagnostics. Production
+      # producers should publish to @events so keyboard and stream events share FIFO.
       def apply_event(event : JSON::Any) : Nil
-        @view.apply(event)
-        if path = ENV["OUTPUT_FIXTURE_TRACE_FILE"]?
-          data = event.as_h
-          File.open(path, "a") do |file|
-            file.puts(
-              "view event #{data["type"].as_s} seq=#{data["sequence"].as_i} " +
-              "lines=#{@view.viewport.line_count} output=#{@view.current_output.inspect}"
-            )
-          end
-        end
-
-        # Worker events arrive independently of terminal input. The TUI key reader
-        # can be waiting for input, so redraw the frame after invalidating it.
-        @tui.invalidate
-        @tui.render if @tui.running
+        EventDecoder.dispatch(@tui, event)
       end
 
       def handle(key_name : String) : Bool
@@ -69,37 +59,53 @@ module Output
         canvas.to_s
       end
 
-      # Convenience entry point used by the standalone fixture application.
+      def run : Nil
+        @tui.run
+      end
+
+      # Convenience entry point for deterministic fixture replay.
       def run(fixture_directory : String) : Nil
-        streams = EventStreams.new
         spawn do
           begin
-            FixtureReplay.new(fixture_directory).play(streams)
+            FixtureReplay.new(fixture_directory).play(@events)
           rescue ex
             STDERR.puts "Output fixture replay failed: #{ex.message}"
             trace_error("replay", ex)
-          ensure
-            streams.close
           end
         end
-        run(streams)
+        run
       end
 
-      # Run against producer queues. Fixture replay and LavinMQ consumers publish
-      # through this same interface; the view only sees the merged event stream.
-      def run(streams) : Nil
-        spawn do
-          begin
-            streams.each { |event| apply_event(event) }
-          rescue ex
-            STDERR.puts "Output event stream failed: #{ex.message}"
-            trace_error("event stream", ex)
+      private def bind_events : Nil
+        @tui.on_event(InputEvent) do |event|
+          @view.apply(event)
+          trace_view_event("input", event.sequence)
+        end
+        @tui.on_event(SelectEvent) do |event|
+          @view.apply(event)
+          trace_view_event("select", event.sequence)
+        end
+        @tui.on_event(OutputChunkEvent) do |event|
+          @view.apply(event)
+          trace_view_event("output", event.sequence)
+        end
+        @tui.on_event(CompleteEvent) do |event|
+          @view.apply(event)
+          trace_view_event("complete", event.sequence)
+        end
+      end
+
+      private def trace_view_event(type : String, sequence : UInt64) : Nil
+        if path = ENV["OUTPUT_FIXTURE_TRACE_FILE"]?
+          File.open(path, "a") do |file|
+            file.puts(
+              "view event #{type} seq=#{sequence} " +
+              "lines=#{@view.viewport.line_count} output=#{@view.current_output.inspect}"
+            )
           end
         end
-
-        @tui.run
-      ensure
-        streams.close
+      rescue
+        nil
       end
 
       private def trace_error(source : String, ex : Exception) : Nil
@@ -141,86 +147,81 @@ module Output
       end
   end
 
-  class EventStream
-      # A producer-facing queue. Multiple producers can publish independently of
-      # the consumer; close drains pending events before pop reports closure.
-        def initialize
-          @queue = Queue(JSON::Any).new
-          @mutex = Sync::Mutex.new
-          @closed = false
-        end
+  class CompleteEvent
+      getter sequence : UInt64
+      getter status : Int32
+      getter clean_output : String?
 
-        def push(event : JSON::Any) : Bool
-          @mutex.synchronize do
-            if @closed
-              false
-            else
-              @queue.push(event)
-              true
-            end
-          end
-        end
-
-        # Convenience for message brokers whose stream payload is JSON text.
-        def push_json(body : String) : Bool
-          push(JSON.parse(body))
-        end
-
-        def pop : JSON::Any
-          @queue.pop
-        end
-
-        def close : Nil
-          @mutex.synchronize do
-            unless @closed
-              @closed = true
-              @queue.close
-            end
-          end
-        end
+      def initialize(@sequence : UInt64, @status : Int32, @clean_output : String? = nil)
+      end
   end
 
-  class EventStreams
-      # The output protocol has two independent producers. Each has its own
-      # crystal.queue queue; each forwards into one merged queue for the view.
-        getter input : EventStream
-        getter worker : EventStream
+  class EventDecoder
+      # Decode producer payloads at the transport boundary. The resulting
+      # application queue contains typed event objects, never JSON::Any.
 
-        def initialize
-          @input = EventStream.new
-          @worker = EventStream.new
+      def self.publish_input_json(events : TUI::EventQueue, body : String) : Bool
+        publish_input(events, JSON.parse(body))
+      end
+
+      def self.publish_worker_json(events : TUI::EventQueue, body : String) : Bool
+        publish_worker(events, JSON.parse(body))
+      end
+
+      def self.publish_input(events : TUI::EventQueue, event : JSON::Any) : Bool
+        type = event["type"].as_s
+        unless ["input", "select"].includes?(type)
+          raise ArgumentError.new("Input stream contains #{type.inspect}; expected input or select.")
         end
+        publish(events, event)
+      end
 
-        def each(&block : JSON::Any ->) : Nil
-          merged = Queue(JSON::Any).new
-          streams = [@input, @worker]
-          remaining = streams.size
-          mutex = Sync::Mutex.new
-
-          streams.each do |stream|
-            spawn do
-              begin
-                loop { merged.push(stream.pop) }
-              rescue Queue::ClosedError
-                mutex.synchronize do
-                  remaining -= 1
-                  merged.close if remaining == 0
-                end
-              end
-            end
-          end
-
-          begin
-            loop { yield merged.pop }
-          rescue Queue::ClosedError
-            nil
-          end
+      def self.publish_worker(events : TUI::EventQueue, event : JSON::Any) : Bool
+        type = event["type"].as_s
+        unless ["output", "complete"].includes?(type)
+          raise ArgumentError.new("Worker stream contains #{type.inspect}; expected output or complete.")
         end
+        publish(events, event)
+      end
 
-        def close : Nil
-          @input.close
-          @worker.close
+      # Synchronous adapter retained for focused view specs and diagnostics.
+      def self.dispatch(application : TUI::Application, event : JSON::Any) : Bool
+        data = event.as_h
+        sequence = data["sequence"].as_i.to_u64
+
+        case data["type"].as_s
+        when "input"
+          application.dispatch_event(InputEvent.new(sequence, data["command"].as_s))
+        when "select"
+          application.dispatch_event(SelectEvent.new(sequence))
+        when "output"
+          application.dispatch_event(OutputChunkEvent.new(sequence, data["chunk"].as_s))
+        when "complete"
+          clean_output = data["clean_output"]?.try(&.as_s)
+          application.dispatch_event(CompleteEvent.new(sequence, data["status"].as_i.to_i32, clean_output))
+        else
+          raise ArgumentError.new("Unknown output event type: #{data["type"].as_s}")
         end
+      end
+
+      private def self.publish(events : TUI::EventQueue, event : JSON::Any) : Bool
+        data = event.as_h
+        sequence = data["sequence"].as_i.to_u64
+
+        case data["type"].as_s
+        when "input"
+          events.push(InputEvent.new(sequence, data["command"].as_s))
+        when "select"
+          events.push(SelectEvent.new(sequence))
+        when "output"
+          events.push(OutputChunkEvent.new(sequence, data["chunk"].as_s))
+        when "complete"
+          clean_output = data["clean_output"]?.try(&.as_s)
+          events.push(CompleteEvent.new(sequence, data["status"].as_i.to_i32, clean_output))
+        else
+          raise ArgumentError.new("Unknown output event type: #{data["type"].as_s}")
+        end
+      end
   end
 
   class FixtureReplay
@@ -229,17 +230,17 @@ module Output
       def initialize(@directory : String)
       end
 
-      # Publish each fixture file to its own stream. Both producers share one
-      # monotonic start time, but run independently like separate broker streams.
-      def play(streams) : Nil
-        input_events = events("input-events.jsonl", ["input", "select"])
-        worker_events = events("worker-events.jsonl", ["output", "complete"])
+      # Replay the input and worker fixtures concurrently into the application's
+      # shared queue. Live LavinMQ producers publish through EventDecoder as well.
+      def play(events : TUI::EventQueue) : Nil
+        input_events = events_from("input-events.jsonl", ["input", "select"])
+        worker_events = events_from("worker-events.jsonl", ["output", "complete"])
         started_at = Time.instant
         trace("loaded input=#{input_events.size} worker=#{worker_events.size} events")
 
         completed = Channel(Exception?).new(2)
-        replay_stream("input", input_events, started_at, streams.input, completed)
-        replay_stream("worker", worker_events, started_at, streams.worker, completed)
+        replay_stream("input", input_events, started_at, events, completed)
+        replay_stream("worker", worker_events, started_at, events, completed)
 
         failure = nil
         2.times do
@@ -251,7 +252,7 @@ module Output
         trace("replay finished")
       end
 
-      private def replay_stream(source, entries, started_at, stream, completed) : Nil
+      private def replay_stream(source, entries, started_at, events, completed) : Nil
         spawn do
           failure = nil
           begin
@@ -260,13 +261,18 @@ module Output
               remaining = target - Time.instant
               trace("#{source} event #{index} at #{entry[:at_ms]}ms; remaining=#{remaining.total_milliseconds}")
               sleep remaining if remaining > Time::Span.zero
-              break unless stream.push(entry[:event])
+
+              published = if source == "input"
+                EventDecoder.publish_input(events, entry[:event])
+              else
+                EventDecoder.publish_worker(events, entry[:event])
+              end
+              break unless published
               trace("#{source} applied event #{index}: #{entry[:event]["type"].as_s}")
             end
           rescue ex
             failure = ex
           ensure
-            stream.close
             completed.send(failure)
           end
         end
@@ -280,7 +286,7 @@ module Output
         nil
       end
 
-      private def events(filename : String, allowed_types : Array(String)) : Array(FixtureEvent)
+      private def events_from(filename : String, allowed_types : Array(String)) : Array(FixtureEvent)
         result = [] of FixtureEvent
         path = File.join(@directory, filename)
         raise "Missing fixture file: #{path}" unless File.file?(path)
@@ -306,6 +312,29 @@ module Output
         end
 
         result.sort_by { |entry| entry[:at_ms] }
+      end
+  end
+
+  class InputEvent
+      getter sequence : UInt64
+      getter command : String
+
+      def initialize(@sequence : UInt64, @command : String)
+      end
+  end
+
+  class OutputChunkEvent
+      getter sequence : UInt64
+      getter chunk : String
+
+      def initialize(@sequence : UInt64, @chunk : String)
+      end
+  end
+
+  class SelectEvent
+      getter sequence : UInt64
+
+      def initialize(@sequence : UInt64)
       end
   end
 
@@ -358,38 +387,40 @@ module Output
         @layout.preferred_height(width)
       end
 
-      # Consume the event objects published by the input and worker sides.
-      def apply(event : JSON::Any) : Nil
-        data = event.as_h
-        sequence = data["sequence"].as_i.to_u64
-
-        case data["type"].as_s
-        when "input"
-          unless @inputs.has_key?(sequence)
-            @sequence_order << sequence
-          end
-          @inputs[sequence] = data["command"].as_s
-          @outputs[sequence] = @outputs[sequence]? || ""
-          @selected_sequence = sequence
-          sync_viewport
-        when "select"
-          select_sequence(sequence) if @inputs.has_key?(sequence)
-        when "output"
-          chunk = data["chunk"].as_s
-          @outputs[sequence] = (@outputs[sequence]? || "") + chunk
-          if @selected_sequence == sequence && (!@statuses.has_key?(sequence) || @raw_view)
-            @viewport.append(chunk)
-          end
-        when "complete"
-          @statuses[sequence] = data["status"].as_i.to_i32
-          if clean_output = data["clean_output"]?
-            @clean_outputs[sequence] = clean_output.as_s
-          end
-          sync_viewport if @selected_sequence == sequence
-        else
-          raise ArgumentError.new("Unknown output event type: #{data["type"].as_s}")
+      # Events are decoded by EventDecoder before they enter TUI::EventQueue.
+      def apply(event : InputEvent) : Nil
+        sequence = event.sequence
+        unless @inputs.has_key?(sequence)
+          @sequence_order << sequence
         end
+        @inputs[sequence] = event.command
+        @outputs[sequence] = @outputs[sequence]? || ""
+        @selected_sequence = sequence
+        sync_viewport
+        refresh
+      end
 
+      def apply(event : SelectEvent) : Nil
+        select_sequence(event.sequence) if @inputs.has_key?(event.sequence)
+        refresh
+      end
+
+      def apply(event : OutputChunkEvent) : Nil
+        sequence = event.sequence
+        chunk = event.chunk
+        @outputs[sequence] = (@outputs[sequence]? || "") + chunk
+        if @selected_sequence == sequence && (!@statuses.has_key?(sequence) || @raw_view)
+          @viewport.append(chunk)
+        end
+        refresh
+      end
+
+      def apply(event : CompleteEvent) : Nil
+        @statuses[event.sequence] = event.status
+        if clean_output = event.clean_output
+          @clean_outputs[event.sequence] = clean_output
+        end
+        sync_viewport if @selected_sequence == event.sequence
         refresh
       end
 
@@ -581,4 +612,5 @@ module Output
         nil
       end
   end
+
 end

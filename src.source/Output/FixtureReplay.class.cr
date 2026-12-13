@@ -3,28 +3,29 @@
   def initialize(@directory : String)
   end
 
-  # Publish each fixture file to its own stream. Both producers share one
-  # monotonic start time, but run independently like separate broker streams.
-  def play(streams) : Nil
-    input_events = events("input-events.jsonl", ["input", "select"])
-    worker_events = events("worker-events.jsonl", ["output", "complete"])
+  # Replay the input and worker fixtures concurrently into the application's
+  # shared queue. Live LavinMQ producers publish through EventDecoder as well.
+  def play(events : TUI::EventQueue) : Nil
+    input_events = events_from("input-events.jsonl", ["input", "select"])
+    worker_events = events_from("worker-events.jsonl", ["output", "complete"])
     started_at = Time.instant
     trace("loaded input=#{input_events.size} worker=#{worker_events.size} events")
 
     completed = Channel(Exception?).new(2)
-    replay_stream("input", input_events, started_at, streams.input, completed)
-    replay_stream("worker", worker_events, started_at, streams.worker, completed)
+    replay_stream("input", input_events, started_at, events, completed)
+    replay_stream("worker", worker_events, started_at, events, completed)
 
     failure = nil
     2.times do
-      failure ||= completed.receive
+      stream_failure = completed.receive
+      failure ||= stream_failure
     end
     raise failure if failure
 
     trace("replay finished")
   end
 
-  private def replay_stream(source, entries, started_at, stream, completed) : Nil
+  private def replay_stream(source, entries, started_at, events, completed) : Nil
     spawn do
       failure = nil
       begin
@@ -33,13 +34,18 @@
           remaining = target - Time.instant
           trace("#{source} event #{index} at #{entry[:at_ms]}ms; remaining=#{remaining.total_milliseconds}")
           sleep remaining if remaining > Time::Span.zero
-          break unless stream.push(entry[:event])
+
+          published = if source == "input"
+            EventDecoder.publish_input(events, entry[:event])
+          else
+            EventDecoder.publish_worker(events, entry[:event])
+          end
+          break unless published
           trace("#{source} applied event #{index}: #{entry[:event]["type"].as_s}")
         end
       rescue ex
         failure = ex
       ensure
-        stream.close
         completed.send(failure)
       end
     end
@@ -53,7 +59,7 @@
     nil
   end
 
-  private def events(filename : String, allowed_types : Array(String)) : Array(FixtureEvent)
+  private def events_from(filename : String, allowed_types : Array(String)) : Array(FixtureEvent)
     result = [] of FixtureEvent
     path = File.join(@directory, filename)
     raise "Missing fixture file: #{path}" unless File.file?(path)

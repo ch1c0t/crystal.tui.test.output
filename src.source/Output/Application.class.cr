@@ -1,4 +1,5 @@
   getter view : View
+  getter events : TUI::EventQueue
 
   @tui : TUI::Application
   @on_yank : Proc(String, Nil)?
@@ -31,25 +32,15 @@
     keymap.bind("q", :quit, description: "Quit")
 
     @tui = TUI::Application.new(@view, keymap: keymap)
+    @events = @tui.events
+    bind_events
     bind_actions
   end
 
+  # Synchronous dispatch is useful for view specs and diagnostics. Production
+  # producers should publish to @events so keyboard and stream events share FIFO.
   def apply_event(event : JSON::Any) : Nil
-    @view.apply(event)
-    if path = ENV["OUTPUT_FIXTURE_TRACE_FILE"]?
-      data = event.as_h
-      File.open(path, "a") do |file|
-        file.puts(
-          "view event #{data["type"].as_s} seq=#{data["sequence"].as_i} " +
-          "lines=#{@view.viewport.line_count} output=#{@view.current_output.inspect}"
-        )
-      end
-    end
-
-    # Worker events arrive independently of terminal input. The TUI key reader
-    # can be waiting for input, so redraw the frame after invalidating it.
-    @tui.invalidate
-    @tui.render if @tui.running
+    EventDecoder.dispatch(@tui, event)
   end
 
   def handle(key_name : String) : Bool
@@ -62,37 +53,53 @@
     canvas.to_s
   end
 
-  # Convenience entry point used by the standalone fixture application.
+  def run : Nil
+    @tui.run
+  end
+
+  # Convenience entry point for deterministic fixture replay.
   def run(fixture_directory : String) : Nil
-    streams = EventStreams.new
     spawn do
       begin
-        FixtureReplay.new(fixture_directory).play(streams)
+        FixtureReplay.new(fixture_directory).play(@events)
       rescue ex
         STDERR.puts "Output fixture replay failed: #{ex.message}"
         trace_error("replay", ex)
-      ensure
-        streams.close
       end
     end
-    run(streams)
+    run
   end
 
-  # Run against producer queues. Fixture replay and LavinMQ consumers publish
-  # through this same interface; the view only sees the merged event stream.
-  def run(streams) : Nil
-    spawn do
-      begin
-        streams.each { |event| apply_event(event) }
-      rescue ex
-        STDERR.puts "Output event stream failed: #{ex.message}"
-        trace_error("event stream", ex)
+  private def bind_events : Nil
+    @tui.on_event(InputEvent) do |event|
+      @view.apply(event)
+      trace_view_event("input", event.sequence)
+    end
+    @tui.on_event(SelectEvent) do |event|
+      @view.apply(event)
+      trace_view_event("select", event.sequence)
+    end
+    @tui.on_event(OutputChunkEvent) do |event|
+      @view.apply(event)
+      trace_view_event("output", event.sequence)
+    end
+    @tui.on_event(CompleteEvent) do |event|
+      @view.apply(event)
+      trace_view_event("complete", event.sequence)
+    end
+  end
+
+  private def trace_view_event(type : String, sequence : UInt64) : Nil
+    if path = ENV["OUTPUT_FIXTURE_TRACE_FILE"]?
+      File.open(path, "a") do |file|
+        file.puts(
+          "view event #{type} seq=#{sequence} " +
+          "lines=#{@view.viewport.line_count} output=#{@view.current_output.inspect}"
+        )
       end
     end
-
-    @tui.run
-  ensure
-    streams.close
+  rescue
+    nil
   end
 
   private def trace_error(source : String, ex : Exception) : Nil
