@@ -267,13 +267,20 @@ RSpec.describe 'Mitamae output fixture' do
       terminal.wait_for(
         'INPUT #1 [STRIPPED; WRAP]',
         'exit status: 0',
-        ' INFO : --- /tmp/mitamae-example.conf',
-        ' INFO : +++ /tmp/mitamae-example.conf.tmp',
-        ' INFO : @@ -1,2 +1,2 @@',
-        ' INFO : -application_mode=legacy-compatibility-with-an-older-backend',
-        ' INFO : +application_mode=modern-compatibility-with-the-current-backend',
-        ' INFO :  unchanged_setting=preserved'
+        'package[mitamae-demo-resource-48]'
       )
+      raise 'The initial view should follow the final resource output.' if terminal.screen.include?('--- /tmp/mitamae-example.conf')
+
+      terminal.send_key(:page_up)
+      terminal.wait_for(
+        ' INFO : --- /tmp/mitamae-example.conf',
+        'package[mitamae-demo-resource-01]'
+      )
+      raise 'PageUp should leave the final resource off-screen.' if terminal.screen.include?('package[mitamae-demo-resource-48]')
+
+      terminal.send_key(:page_down)
+      terminal.wait_for('package[mitamae-demo-resource-48]')
+      raise 'PageDown should return to the end of the transcript.' if terminal.screen.include?('--- /tmp/mitamae-example.conf')
     ensure
       terminal.close
     end
